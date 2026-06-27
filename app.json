@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Heavy",
+    "slug": "heavy",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "heavy",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "plugins": [
+      "expo-router",
+      "@sentry/react-native",
+      "expo-health-connect",
+      "react-native-health-connect"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.heavy.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMotionUsageDescription": "Heavy usa tus pasos diarios para mostrar tu actividad en el dashboard."
+      }
+    },
+    "android": {
+      "package": "com.heavy.app",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "REEMPLAZAR-PROJECT-ID"
+      },
+      "supportEmail": "soporte@heavy.app",
+      "privacyUrl": "https://heavy.app/privacy",
+      "termsUrl": "https://heavy.app/terms"
+    }
+  }
+}
