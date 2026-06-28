@@ -3,6 +3,7 @@
     "name": "Heavy",
     "slug": "heavy",
     "version": "0.1.0",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "heavy",
@@ -37,7 +38,11 @@
       "versionCode": 1,
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": true,
-      "minSdkVersion": 26
+      "minSdkVersion": 26,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0D0D0D"
+      }
     },
     "web": {
       "bundler": "metro"

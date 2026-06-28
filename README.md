@@ -42,9 +42,17 @@ npx expo start --web
 ## Build para producción
 
 ```bash
+# AAB (Play Store)
 eas build --platform android
+
+# APK (instalación directa)
+eas build --platform android --profile preview
+
+# iOS (solo AAB/subida a App Store)
 eas build --platform ios
 ```
+
+El profile `preview` genera `.apk` en vez de `.aab`. El profile `production` (default) genera `.aab` para subir a Google Play. Los artifacts se descargan del dashboard de EAS o se instalan automáticamente vía el QR que muestra al terminar.
 
 ## Variables de entorno
 
