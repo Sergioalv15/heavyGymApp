@@ -36,24 +36,26 @@
       "package": "com.heavy.app",
       "versionCode": 1,
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": true
+      "predictiveBackGestureEnabled": true,
+      "minSdkVersion": 26
     },
     "web": {
       "bundler": "metro"
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
-      "enabled": false
+      "enabled": false,
+      "url": "https://u.expo.dev/3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"
     },
     "extra": {
-      "eas": {
-        "projectId": "REEMPLAZAR-PROJECT-ID"
-      },
       "supportEmail": "soporte@heavy.app",
       "privacyUrl": "https://heavy.app/privacy",
-      "termsUrl": "https://heavy.app/terms"
-    }
+      "termsUrl": "https://heavy.app/terms",
+      "router": {},
+      "eas": {
+        "projectId": "3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"
+      }
+    },
+    "owner": "sergioalv15"
   }
 }
