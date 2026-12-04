@@ -9,19 +9,22 @@ export default function TabsLayout(): React.JSX.Element {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.surface },
+        headerStyle: { backgroundColor: theme.colors.background },
         headerTintColor: theme.colors.text,
-        headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+        headerTitleStyle: { fontFamily: theme.fonts.display, fontSize: 22 },
         headerShown: false,
         sceneStyle: { backgroundColor: theme.colors.background },
         tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopWidth: 0,
+          backgroundColor: theme.colors.background,
+          borderTopColor: theme.colors.ruleStrong,
+          borderTopWidth: theme.rules.bar,
           elevation: 0
         },
-        tabBarActiveTintColor: theme.colors.primary,
+        // Volt is a fill, never a letter on paper: the active tab sits on a volt block with ink on it.
+        tabBarActiveBackgroundColor: theme.colors.primary,
+        tabBarActiveTintColor: theme.colors.onPrimary,
         tabBarInactiveTintColor: theme.colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' }
+        tabBarLabelStyle: { fontFamily: theme.fonts.bodyMedium, fontSize: 12 }
       }}
     >
       <Tabs.Screen

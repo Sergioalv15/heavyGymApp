@@ -21,11 +21,15 @@
     "prepare:release": "npm run lint && npm run typecheck && npm run test:ci"
   },
   "dependencies": {
+    "@expo-google-fonts/albert-sans": "^0.4.2",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo-google-fonts/saira-condensed": "^0.4.1",
     "@expo/vector-icons": "^15.0.3",
     "@sentry/react-native": "~7.11.0",
     "expo": "~56.0.12",
     "expo-constants": "~56.0.18",
     "expo-dev-client": "~56.0.20",
+    "expo-font": "~56.0.7",
     "expo-haptics": "~56.0.3",
     "expo-health-connect": "^0.1.1",
     "expo-linear-gradient": "~56.0.4",

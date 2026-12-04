@@ -59,12 +59,24 @@ export const Screen = ({ children, testID }: ScreenProps): React.JSX.Element => 
   );
 };
 
+/** A ruled section: a 2px bar rule opens it, the paper steps once. Never a boxed card. */
 export const Card = ({ children, title }: CardProps): React.JSX.Element => {
   const { theme } = useTheme();
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-      {title != null ? <Text style={[styles.cardTitle, { color: theme.colors.text }]}>{title}</Text> : null}
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: theme.colors.surface,
+          borderTopColor: theme.colors.ruleStrong,
+          borderTopWidth: theme.rules.bar,
+          borderRadius: theme.radius.sm,
+          padding: theme.spacing.md
+        }
+      ]}
+    >
+      {title != null ? <Text style={[theme.type.title, { color: theme.colors.text }]}>{title}</Text> : null}
       {children}
     </View>
   );
@@ -79,16 +91,17 @@ export const PrimaryButton = ({ label, onPress, disabled = false, accessibilityH
       accessibilityHint={accessibilityHint}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
         styles.button,
         {
-          backgroundColor: theme.colors.primary,
-          borderRadius: 12,
-          opacity: disabled ? 0.45 : pressed ? 0.85 : 1
+          backgroundColor: disabled ? theme.colors.surfaceMuted : theme.colors.primary,
+          borderRadius: theme.radius.sm,
+          borderColor: focused === true ? theme.colors.focus : pressed ? theme.colors.onPrimary : 'transparent',
+          borderWidth: theme.rules.bar
         }
       ]}
     >
-      <Text style={[styles.buttonText, { color: theme.colors.onPrimary }]}>{label}</Text>
+      <Text style={[theme.type.button, { color: disabled ? theme.colors.textMuted : theme.colors.onPrimary }]}>{label}</Text>
     </Pressable>
   );
 };
@@ -96,9 +109,9 @@ export const PrimaryButton = ({ label, onPress, disabled = false, accessibilityH
 export const StatItem = ({ label, value }: StatItemProps): React.JSX.Element => {
   const { theme } = useTheme();
   return (
-    <View style={styles.statItem}>
-      <Text style={[styles.statValue, { color: theme.colors.text }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: theme.colors.textMuted }]}>{label}</Text>
+    <View style={[styles.statItem, { borderLeftColor: theme.colors.rule, borderLeftWidth: theme.rules.hair }]}>
+      <Text style={[theme.type.figure, { color: theme.colors.text }]}>{value}</Text>
+      <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{label}</Text>
     </View>
   );
 };
@@ -108,8 +121,8 @@ export const EmptyState = ({ title, description, actionLabel, onActionPress }: E
 
   return (
     <Card>
-      <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>{title}</Text>
-      <Text style={[styles.emptyDescription, { color: theme.colors.textMuted }]}>{description}</Text>
+      <Text style={[theme.type.title, { color: theme.colors.text }]}>{title}</Text>
+      <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>{description}</Text>
       {actionLabel != null && onActionPress != null ? (
         <View style={styles.emptyActionContainer}>
           <PrimaryButton label={actionLabel} onPress={() => onActionPress()} />
@@ -121,7 +134,11 @@ export const EmptyState = ({ title, description, actionLabel, onActionPress }: E
 
 export const SectionTitle = ({ children }: PropsWithChildren): React.JSX.Element => {
   const { theme } = useTheme();
-  return <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{children}</Text>;
+  return (
+    <Text accessibilityRole="header" style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}>
+      {children}
+    </Text>
+  );
 };
 
 const styles = StyleSheet.create({
@@ -132,55 +149,28 @@ const styles = StyleSheet.create({
     flex: 1
   },
   screenContent: {
-    gap: 12
+    gap: 16
   },
   card: {
-    borderWidth: 1,
-    borderRadius: 12,
-    gap: 10
-  },
-  cardTitle: {
-    fontSize: 14,
-    fontWeight: '700'
+    gap: 12
   },
   button: {
-    minHeight: 44,
+    minHeight: 48,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  buttonText: {
-    fontSize: 15,
-    fontWeight: '600'
   },
   statItem: {
     flex: 1,
     justifyContent: 'center',
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     gap: 4
-  },
-  statValue: {
-    fontSize: 26,
-    fontWeight: '700'
-  },
-  statLabel: {
-    fontSize: 13,
-    fontWeight: '500'
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700'
-  },
-  emptyDescription: {
-    fontSize: 14,
-    lineHeight: 20
   },
   emptyActionContainer: {
     marginTop: 8
   },
   sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
+    marginTop: 8
   }
 });

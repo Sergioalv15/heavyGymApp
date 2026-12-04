@@ -1,82 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { useTheme } from '@/src/theme';
 
-const THEME = {
-  light: {
-    icon: 'sunny' as const,
-    color: '#F59E0B',
-    bg: 'rgba(245, 158, 11, 0.12)',
-    border: 'rgba(245, 158, 11, 0.25)',
-  },
-  dark: {
-    icon: 'moon' as const,
-    color: '#818CF8',
-    bg: 'rgba(129, 140, 248, 0.15)',
-    border: 'rgba(129, 140, 248, 0.3)',
-  },
-} as const;
-
 const SIZE = 44;
-const BORDER_WIDTH = 1.5;
 
 export const ThemeToggle = (): React.JSX.Element => {
-  const { mode, toggleMode } = useTheme();
+  const { mode, theme, toggleMode } = useTheme();
   const [isToggling, setIsToggling] = useState(false);
-
-  const spin = useMemo(() => new Animated.Value(0), []);
-  const scale = useMemo(() => new Animated.Value(1), []);
-
-  const tokens = THEME[mode];
-
-  const containerStyle = useMemo(
-    () => ({
-      backgroundColor: tokens.bg,
-      borderColor: tokens.border,
-    }),
-    [tokens.bg, tokens.border]
-  );
-
-  const spinInterpolation = spin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const triggerAnimation = useCallback(() => {
-    Animated.parallel([
-      Animated.spring(spin, {
-        toValue: 1,
-        useNativeDriver: true,
-        damping: 10,
-        stiffness: 120,
-      }),
-      Animated.sequence([
-        Animated.spring(scale, {
-          toValue: 0.85,
-          useNativeDriver: true,
-          damping: 8,
-          stiffness: 200,
-        }),
-        Animated.spring(scale, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 10,
-          stiffness: 150,
-        }),
-      ]),
-    ]).start(() => {
-      spin.setValue(0);
-    });
-  }, [spin, scale]);
 
   const handlePress = useCallback(async () => {
     if (isToggling) return;
 
     setIsToggling(true);
-    triggerAnimation();
 
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -84,7 +22,7 @@ export const ThemeToggle = (): React.JSX.Element => {
     } finally {
       setIsToggling(false);
     }
-  }, [isToggling, triggerAnimation, toggleMode]);
+  }, [isToggling, toggleMode]);
 
   return (
     <Pressable
@@ -93,11 +31,17 @@ export const ThemeToggle = (): React.JSX.Element => {
       accessibilityState={{ checked: mode === 'dark' }}
       disabled={isToggling}
       onPress={handlePress}
-      style={[styles.touchable, containerStyle]}
+      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+        styles.touchable,
+        {
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.bar,
+          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+        }
+      ]}
     >
-      <Animated.View style={{ transform: [{ rotate: spinInterpolation }, { scale }] }}>
-        <Ionicons name={tokens.icon} size={22} color={tokens.color} />
-      </Animated.View>
+      <Ionicons name={mode === 'dark' ? 'moon' : 'sunny'} size={22} color={theme.colors.text} />
     </Pressable>
   );
 };
@@ -106,9 +50,7 @@ const styles = StyleSheet.create({
   touchable: {
     width: SIZE,
     height: SIZE,
-    borderRadius: SIZE / 2,
-    borderWidth: BORDER_WIDTH,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
+    justifyContent: 'center'
+  }
 });

@@ -1,3 +1,7 @@
+import { AlbertSans_400Regular, AlbertSans_500Medium } from '@expo-google-fonts/albert-sans';
+import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
+import { SairaCondensed_800ExtraBold } from '@expo-google-fonts/saira-condensed';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -13,8 +17,15 @@ initCrashReporting();
 
 const RootNavigator = (): React.JSX.Element => {
   const { theme, isReady } = useTheme();
+  const [fontsLoaded, fontError] = useFonts({
+    SairaCondensed_800ExtraBold,
+    AlbertSans_400Regular,
+    AlbertSans_500Medium,
+    JetBrainsMono_500Medium
+  });
 
-  if (!isReady) {
+  // A font load failure falls back to the system face instead of blocking the app.
+  if (!isReady || (!fontsLoaded && fontError == null)) {
     return (
       <View
         style={{
@@ -24,7 +35,7 @@ const RootNavigator = (): React.JSX.Element => {
           justifyContent: 'center'
         }}
       >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ActivityIndicator size="large" color={theme.colors.accentDeep} />
       </View>
     );
   }
@@ -32,8 +43,10 @@ const RootNavigator = (): React.JSX.Element => {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.surface },
+        headerStyle: { backgroundColor: theme.colors.background },
+        headerShadowVisible: false,
         headerTintColor: theme.colors.text,
+        headerTitleStyle: { fontFamily: theme.fonts.display, fontSize: 22 },
         contentStyle: { backgroundColor: theme.colors.background }
       }}
     >

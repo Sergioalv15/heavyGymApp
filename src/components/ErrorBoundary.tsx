@@ -63,34 +63,37 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 }
 
 const styles = StyleSheet.create({
+  // Sport palette, hardcoded on purpose (see the comment above). System faces: fonts may be what failed.
   container: {
     flex: 1,
     padding: 24,
     justifyContent: 'center',
-    backgroundColor: '#0D111A',
+    backgroundColor: '#080E22',
     gap: 12
   },
   title: {
-    color: '#F2F5FF',
-    fontSize: 24,
-    fontWeight: '800'
+    color: '#EEF1F5',
+    fontSize: 32,
+    fontWeight: '800',
+    textTransform: 'uppercase'
   },
   description: {
-    color: '#AAB6D2',
+    color: '#9AA3B5',
     fontSize: 16,
     lineHeight: 24
   },
   button: {
     minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: '#7D96FF',
+    borderRadius: 4,
+    backgroundColor: '#D2F03C',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16
   },
   buttonText: {
-    color: '#0D111A',
-    fontSize: 16,
-    fontWeight: '700'
+    color: '#0B1430',
+    fontSize: 18,
+    fontWeight: '800',
+    textTransform: 'uppercase'
   }
 });
