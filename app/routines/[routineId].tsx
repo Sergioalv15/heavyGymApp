@@ -1,70 +1,117 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View, type ListRenderItem } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type ExerciseRecord, type RoutineRecord } from '@/src/db/gymRepository';
+import { GroupedListSkeleton, GroupedRowSeparator, useGroupedRowStyle } from '@/src/features/exercises';
+import {
+  AddExercisesSheet,
+  appendExercises,
+  createBlockKeyFactory,
+  insertBlockAt,
+  isRoutineDraftDirty,
+  moveBlock,
+  removeBlockAt,
+  RoutineBlockRow,
+  toRoutineDraft,
+  useDiscardChangesGuard,
+  validateRoutineDraft,
+  type RoutineBlock,
+  type RoutineDraft
+} from '@/src/features/routines';
 import { useTheme } from '@/src/theme';
+import {
+  Button,
+  easing,
+  ErrorState,
+  ListGroup,
+  ListRow,
+  Screen,
+  SectionHeader,
+  Skeleton,
+  Text,
+  TextField,
+  triggerHaptic,
+  useReducedMotion,
+  useToast
+} from '@/src/ui';
 import { confirmAsync } from '@/src/utils/confirm';
+import { toUserMessage } from '@/src/utils/userError';
 
-type SelectedRoutineBlock = {
-  key: string;
-  exerciseId: number;
-  exerciseName: string;
-};
+/** Toasts sit above the sticky save bar. */
+const TOAST_OFFSET = 88;
+const EMPTY_DRAFT: RoutineDraft = { name: '', notes: '', exerciseIds: [] };
 
-type PressState = { pressed: boolean; focused?: boolean };
-
-const buildBlock = (exerciseId: number, exerciseName: string): SelectedRoutineBlock => ({
-  key: `${exerciseId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  exerciseId,
-  exerciseName
-});
-
-const moveBlock = (items: SelectedRoutineBlock[], fromIndex: number, toIndex: number): SelectedRoutineBlock[] => {
-  const copy = [...items];
-  const [item] = copy.splice(fromIndex, 1);
-  if (item == null) {
-    return items;
-  }
-  copy.splice(toIndex, 0, item);
-  return copy;
-};
+const keyByBlock = (block: RoutineBlock): string => block.key;
 
 export default function RoutineFormScreen(): React.JSX.Element {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
   const router = useRouter();
+  const toast = useToast();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const reducedMotion = useReducedMotion();
+  const groupedRowStyle = useGroupedRowStyle();
   const params = useLocalSearchParams<{ routineId?: string }>();
 
   const rawRoutineId = params.routineId ?? 'new';
   const isCreateMode = rawRoutineId === 'new';
   const routineId = isCreateMode ? null : Number(rawRoutineId);
 
+  const [nextBlockKey] = useState(createBlockKeyFactory);
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
-  const [selectedBlocks, setSelectedBlocks] = useState<SelectedRoutineBlock[]>([]);
+  const [blocks, setBlocks] = useState<RoutineBlock[]>([]);
   const [availableExercises, setAvailableExercises] = useState<ExerciseRecord[]>([]);
+  const [initialDraft, setInitialDraft] = useState<RoutineDraft>(EMPTY_DRAFT);
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [exercisesError, setExercisesError] = useState<string | null>(null);
-  const [focusedField, setFocusedField] = useState<'name' | 'notes' | null>(null);
+  const [sheetVisible, setSheetVisible] = useState(false);
+  /** Remounts the sheet on every open so search, filter and selection start fresh. */
+  const [sheetSession, setSheetSession] = useState(0);
+
+  /** Latest blocks, updated synchronously so stable row callbacks can read them. */
+  const blocksRef = useRef<RoutineBlock[]>([]);
+  const updateBlocks = useCallback((update: (current: RoutineBlock[]) => RoutineBlock[]) => {
+    const next = update(blocksRef.current);
+    if (next === blocksRef.current) return;
+    blocksRef.current = next;
+    setBlocks(next);
+  }, []);
+
+  const dirty = status === 'ready' && isRoutineDraftDirty(initialDraft, toRoutineDraft(name, notes, blocks));
+  const allowLeave = useDiscardChangesGuard(dirty);
 
   const goBackToList = useCallback(() => {
     router.replace('/(tabs)/routines');
   }, [router]);
 
-  const hydrateFromRoutine = useCallback((routine: RoutineRecord): void => {
-    setName(routine.name);
-    setNotes(routine.notes ?? '');
-    setSelectedBlocks(routine.exercises.map((exercise) => buildBlock(exercise.exerciseId, exercise.exerciseName)));
-  }, []);
+  const hydrateFromRoutine = useCallback(
+    (routine: RoutineRecord): void => {
+      const loaded = routine.exercises.map((exercise) => ({
+        key: nextBlockKey(exercise.exerciseId),
+        exerciseId: exercise.exerciseId,
+        exerciseName: exercise.exerciseName
+      }));
+      setName(routine.name);
+      setNotes(routine.notes ?? '');
+      blocksRef.current = loaded;
+      setBlocks(loaded);
+      setInitialDraft(toRoutineDraft(routine.name, routine.notes ?? '', loaded));
+    },
+    [nextBlockKey]
+  );
 
   const loadData = useCallback(async () => {
     try {
@@ -102,75 +149,88 @@ export default function RoutineFormScreen(): React.JSX.Element {
     void loadData();
   }, [loadData]);
 
-  const validate = (): boolean => {
-    let valid = true;
+  const handleMoveUp = useCallback(
+    (key: string) => {
+      updateBlocks((current) => {
+        const index = current.findIndex((block) => block.key === key);
+        return moveBlock(current, index, index - 1);
+      });
+    },
+    [updateBlocks]
+  );
 
-    if (name.trim().length === 0) {
-      setNameError('El nombre de la rutina es obligatorio.');
-      valid = false;
-    } else {
-      setNameError(null);
-    }
+  const handleMoveDown = useCallback(
+    (key: string) => {
+      updateBlocks((current) => {
+        const index = current.findIndex((block) => block.key === key);
+        return moveBlock(current, index, index + 1);
+      });
+    },
+    [updateBlocks]
+  );
 
-    if (selectedBlocks.length === 0) {
-      setExercisesError('Agregá al menos un ejercicio para poder guardar la rutina.');
-      valid = false;
-    } else {
+  /** No confirm: nothing is persisted until "Guardar rutina"; the toast offers Deshacer. */
+  const handleRemove = useCallback(
+    (key: string) => {
+      const index = blocksRef.current.findIndex((block) => block.key === key);
+      const { items, removed } = removeBlockAt(blocksRef.current, index);
+      if (removed == null) return;
+      updateBlocks(() => items);
+      setSaveError(null);
+      toast.show({
+        message: `${removed.exerciseName} quitado de la rutina.`,
+        actionLabel: 'Deshacer',
+        onAction: () => updateBlocks((current) => insertBlockAt(current, index, removed)),
+        bottomOffset: TOAST_OFFSET
+      });
+    },
+    [toast, updateBlocks]
+  );
+
+  const openSheet = useCallback(() => {
+    setSheetSession((value) => value + 1);
+    setSheetVisible(true);
+  }, []);
+  const closeSheet = useCallback(() => setSheetVisible(false), []);
+
+  const handleAddExercises = useCallback(
+    (exercises: ExerciseRecord[]) => {
+      setSheetVisible(false);
+      if (exercises.length === 0) return;
+      updateBlocks((current) => appendExercises(current, exercises, nextBlockKey));
       setExercisesError(null);
-    }
-
-    return valid;
-  };
-
-  const handleAddExercise = (exercise: ExerciseRecord): void => {
-    setSelectedBlocks((previous) => [...previous, buildBlock(exercise.id, exercise.name)]);
-    setExercisesError(null);
-    setSaveStatus('idle');
-  };
-
-  const handleMoveUp = (index: number): void => {
-    if (index === 0) {
-      return;
-    }
-    setSelectedBlocks((previous) => moveBlock(previous, index, index - 1));
-  };
-
-  const handleMoveDown = (index: number): void => {
-    setSelectedBlocks((previous) => {
-      if (index >= previous.length - 1) {
-        return previous;
-      }
-      return moveBlock(previous, index, index + 1);
-    });
-  };
-
-  const handleRemoveExerciseFromRoutine = (index: number): void => {
-    setSelectedBlocks((previous) => previous.filter((_, currentIndex) => currentIndex !== index));
-  };
+      setSaveError(null);
+    },
+    [nextBlockKey, updateBlocks]
+  );
 
   const handleSave = async (): Promise<void> => {
-    if (!validate()) {
+    const validation = validateRoutineDraft(name, blocks);
+    setNameError(validation.nameError);
+    setExercisesError(validation.exercisesError);
+    if (validation.nameError != null || validation.exercisesError != null) {
+      triggerHaptic('warning');
       return;
     }
 
     try {
-      setSaveStatus('saving');
+      setSaving(true);
       setSaveError(null);
 
       await repository.saveRoutine({
         ...(routineId != null ? { routineId } : {}),
         name,
         notes,
-        exerciseIdsInOrder: selectedBlocks.map((block) => block.exerciseId)
+        exerciseIdsInOrder: blocks.map((block) => block.exerciseId)
       });
 
-      setSaveStatus('success');
-      setTimeout(() => {
-        goBackToList();
-      }, 350);
-    } catch {
-      setSaveStatus('error');
-      setSaveError('No pudimos guardar la rutina. Reintentá en unos segundos.');
+      triggerHaptic('success');
+      toast.show({ message: 'Rutina guardada correctamente.', tone: 'success' });
+      allowLeave();
+      goBackToList();
+    } catch (error) {
+      setSaving(false);
+      setSaveError(toUserMessage(error, 'No pudimos guardar la rutina. Reintentá en unos segundos.'));
     }
   };
 
@@ -189,421 +249,215 @@ export default function RoutineFormScreen(): React.JSX.Element {
       return;
     }
     try {
-      setSaveStatus('error');
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 500);
+      setDeleting(true);
+      setSaveError(null);
       await repository.deleteRoutine(routineId);
-      setTimeout(() => {
-        goBackToList();
-      }, 350);
+      triggerHaptic('warning');
+      allowLeave();
+      goBackToList();
     } catch (error) {
-      setSaveStatus('error');
+      setDeleting(false);
       setSaveError(error instanceof Error ? error.message : 'Error al eliminar rutina');
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 500);
     }
   };
 
-  const inputBorder = (field: 'name' | 'notes', hasError: boolean): string => {
-    if (focusedField === field) {
-      return theme.colors.focus;
-    }
-    return hasError ? theme.colors.danger : theme.colors.border;
-  };
+  const inRoutineIds = useMemo(() => new Set(blocks.map((block) => block.exerciseId)), [blocks]);
+  const blockCount = blocks.length;
+  const renderBlock = useCallback<ListRenderItem<RoutineBlock>>(
+    ({ item, index }) => (
+      <RoutineBlockRow
+        block={item}
+        index={index}
+        count={blockCount}
+        rowStyle={groupedRowStyle(index, blockCount)}
+        onMoveUp={handleMoveUp}
+        onMoveDown={handleMoveDown}
+        onRemove={handleRemove}
+      />
+    ),
+    [blockCount, groupedRowStyle, handleMoveDown, handleMoveUp, handleRemove]
+  );
 
-  return (
-    <Screen testID="routine-form-screen">
-      {status === 'loading' ? (
-        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando formulario de rutina...</Text>
-      ) : null}
+  const title = isCreateMode ? 'Nueva rutina' : 'Editar rutina';
+  const busy = saving || deleting;
 
-      {status === 'error' ? (
-        <EmptyState
+  if (status === 'error') {
+    return (
+      <Screen testID="routine-form-screen">
+        <Stack.Screen options={{ title }} />
+        <ErrorState
           title="No pudimos abrir esta rutina"
           description="Verificá que exista y volvé a intentarlo desde la lista de rutinas."
-          actionLabel="Volver a rutinas"
-          onActionPress={goBackToList}
+          onRetry={routineId != null && !Number.isNaN(routineId) ? () => void loadData() : undefined}
         />
-      ) : null}
+        <Button label="Volver a rutinas" variant="tertiary" onPress={goBackToList} />
+      </Screen>
+    );
+  }
 
-      {status === 'ready' ? (
-        <View style={styles.contentContainer}>
-          <Text accessibilityRole="header" style={[theme.type.display, styles.heading, { color: theme.colors.text }]}>
-            {isCreateMode ? 'Crear rutina' : 'Editar rutina'}
-          </Text>
-
-          {/* The form as a ruled sheet: bar rule opens it, hairlines part the fields. */}
-          <View style={{ borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }}>
-            <View style={styles.field}>
-              <Text style={[theme.type.label, { color: theme.colors.text }]}>Nombre de rutina *</Text>
-              <TextInput
-                accessibilityLabel="Nombre de la rutina"
-                placeholder="Ej: Push A"
-                placeholderTextColor={theme.colors.textMuted}
-                value={name}
-                onChangeText={setName}
-                onFocus={() => {
-                  setFocusedField('name');
-                }}
-                onBlur={() => {
-                  setFocusedField(null);
-                }}
-                style={[
-                  styles.input,
-                  theme.type.body,
-                  {
-                    color: theme.colors.text,
-                    borderColor: inputBorder('name', nameError != null),
-                    borderWidth: theme.rules.hair,
-                    borderRadius: theme.radius.sm,
-                    backgroundColor: theme.colors.surface
-                  }
-                ]}
-              />
-              {nameError != null ? (
-                <Text style={[theme.type.label, { color: theme.colors.danger }]}>{nameError}</Text>
-              ) : null}
-            </View>
-
-            <View
-              style={[
-                styles.field,
-                {
-                  borderTopColor: theme.colors.rule,
-                  borderTopWidth: theme.rules.hair,
-                  borderBottomColor: theme.colors.rule,
-                  borderBottomWidth: theme.rules.hair
-                }
-              ]}
-            >
-              <Text style={[theme.type.label, { color: theme.colors.text }]}>Notas (opcional)</Text>
-              <TextInput
-                accessibilityLabel="Notas de la rutina"
-                placeholder="Ej: Mantener 1 RIR en todos los compuestos"
-                placeholderTextColor={theme.colors.textMuted}
-                multiline
-                value={notes}
-                onChangeText={setNotes}
-                onFocus={() => {
-                  setFocusedField('notes');
-                }}
-                onBlur={() => {
-                  setFocusedField(null);
-                }}
-                style={[
-                  styles.input,
-                  styles.notesInput,
-                  theme.type.body,
-                  {
-                    color: theme.colors.text,
-                    borderColor: inputBorder('notes', false),
-                    borderWidth: theme.rules.hair,
-                    borderRadius: theme.radius.sm,
-                    backgroundColor: theme.colors.surface
-                  }
-                ]}
-              />
-            </View>
-          </View>
-
-          <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
-            <Text
-              accessibilityRole="header"
-              style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}
-            >
-              Ejercicios disponibles
-            </Text>
-            {availableExercises.length === 0 ? (
-              <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
-                No hay ejercicios en la biblioteca. Creá ejercicios desde la pestaña Ejercicios para poder componer una
-                rutina.
-              </Text>
-            ) : (
-              <View style={styles.listContainer}>
-                {availableExercises.map((exercise) => (
-                  <View
-                    key={exercise.id}
-                    style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        handleAddExercise(exercise);
-                      }}
-                      style={({ pressed, focused }: PressState) => [
-                        styles.listRow,
-                        {
-                          borderRadius: theme.radius.sm,
-                          borderWidth: theme.rules.bar,
-                          borderColor: focused === true ? theme.colors.focus : 'transparent',
-                          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-                        }
-                      ]}
-                    >
-                      <Text style={[theme.type.bodyStrong, styles.rowTitle, { color: theme.colors.text }]}>
-                        {exercise.name}
-                      </Text>
-                      <View style={styles.rowAction}>
-                        <Ionicons name="add" size={18} color={theme.colors.text} />
-                        <Text style={[theme.type.label, { color: theme.colors.text }]}>Añadir bloque</Text>
-                      </View>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-
-          {/* The training sheet: numbered blocks on one bar rule. */}
-          <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
-            <Text
-              accessibilityRole="header"
-              style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}
-            >
-              Bloques de la rutina
-            </Text>
-            {selectedBlocks.length === 0 ? (
-              <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
-                Agregá ejercicios desde la lista superior. Podés repetir el mismo ejercicio en bloques independientes.
-              </Text>
-            ) : (
-              <View style={styles.listContainer}>
-                {selectedBlocks.map((block, index) => (
-                  <View
-                    key={block.key}
-                    style={[styles.blockCard, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}
-                  >
-                    <View style={styles.blockHeader}>
-                      <Text style={[theme.type.figure, styles.blockIndex, { color: theme.colors.text }]}>
-                        {String(index + 1).padStart(2, '0')}
-                      </Text>
-                      <View style={styles.blockMain}>
-                        <View style={styles.blockOrderRow}>
-                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Bloque</Text>
-                          <Text style={[theme.type.mono, { color: theme.colors.textMuted }]}>{index + 1}</Text>
-                        </View>
-                        <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{block.exerciseName}</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.blockActionsRow}>
-                      <InlineActionButton
-                        label="Subir"
-                        onPress={() => {
-                          handleMoveUp(index);
-                        }}
-                        disabled={index === 0}
-                      />
-                      <InlineActionButton
-                        label="Bajar"
-                        onPress={() => {
-                          handleMoveDown(index);
-                        }}
-                        disabled={index === selectedBlocks.length - 1}
-                      />
-                      <InlineActionButton
-                        label="Quitar"
-                        danger
-                        onPress={() => {
-                          handleRemoveExerciseFromRoutine(index);
-                        }}
-                      />
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {exercisesError != null ? (
-              <Text style={[theme.type.label, styles.sectionNote, { color: theme.colors.danger }]}>
-                {exercisesError}
-              </Text>
-            ) : null}
-          </View>
-
-          {saveStatus === 'success' ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>Rutina guardada correctamente.</Text>
-          ) : null}
-
-          {saveStatus === 'error' && saveError != null ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
-          ) : null}
-
-          {/* Botón de eliminar rutina solo en modo edición */}
-          {isCreateMode ? null : (
-            <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 12 }]}>
-              <InlineActionButton
-                label="Eliminar rutina"
-                danger
-                onPress={() => {
-                  void handleDeleteRoutine();
-                }}
-              />
-            </View>
-          )}
-
-          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
-            El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.
-          </Text>
-
-          <View style={styles.actions}>
-            <PrimaryButton
-              label={saveStatus === 'saving' ? 'Guardando rutina...' : 'Guardar rutina'}
-              disabled={saveStatus === 'saving'}
-              onPress={() => {
-                void handleSave();
-              }}
-            />
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={goBackToList}
-              style={({ pressed, focused }: PressState) => [
-                styles.cancelButton,
-                {
-                  borderRadius: theme.radius.sm,
-                  borderWidth: theme.rules.bar,
-                  borderColor: focused === true ? theme.colors.focus : theme.colors.text,
-                  backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-                }
-              ]}
-            >
-              <Text style={[theme.type.button, { color: theme.colors.text }]}>Cancelar</Text>
-            </Pressable>
-          </View>
+  if (status === 'loading') {
+    return (
+      <Screen testID="routine-form-screen" scroll={false}>
+        <Stack.Screen options={{ title }} />
+        <View accessible accessibilityLabel="Cargando formulario de rutina..." style={{ gap: theme.space.md }}>
+          <Skeleton height={48} radius={theme.radius.input} />
+          <Skeleton height={48} radius={theme.radius.input} />
+          <GroupedListSkeleton rows={3} />
         </View>
+      </Screen>
+    );
+  }
+
+  const header = (
+    <View style={{ gap: theme.space.md, paddingBottom: theme.space.xs }}>
+      <TextField
+        label="Nombre"
+        accessibilityLabel="Nombre de la rutina"
+        placeholder="Ej: Push A"
+        value={name}
+        onChangeText={(value) => {
+          setName(value);
+          if (nameError != null) setNameError(null);
+        }}
+        error={nameError}
+        returnKeyType="next"
+        maxLength={80}
+      />
+      <TextField
+        label="Notas (opcional)"
+        accessibilityLabel="Notas de la rutina"
+        placeholder="Ej: Mantener 1 RIR en todos los compuestos"
+        multiline
+        value={notes}
+        onChangeText={setNotes}
+        inputStyle={styles.notesInput}
+      />
+      <SectionHeader title={blockCount > 0 ? `Ejercicios · ${blockCount}` : 'Ejercicios'} />
+    </View>
+  );
+
+  const footer = (
+    <View style={{ gap: theme.space.md, paddingTop: theme.space.md }}>
+      <Button
+        label="Añadir ejercicios"
+        icon="add"
+        variant="secondary"
+        fullWidth
+        disabled={busy}
+        testID="routine-add-exercises"
+        onPress={openSheet}
+      />
+      {exercisesError != null ? (
+        <Text variant="footnote" tone="danger" accessibilityRole="alert">
+          {exercisesError}
+        </Text>
       ) : null}
+      <Text variant="footnote" tone="secondary">
+        El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.
+      </Text>
+      {isCreateMode ? null : (
+        <ListGroup style={{ marginTop: theme.space.md }}>
+          <ListRow
+            title={deleting ? 'Eliminando rutina...' : 'Eliminar rutina'}
+            icon="trash-outline"
+            destructive
+            disabled={busy}
+            onPress={() => {
+              void handleDeleteRoutine();
+            }}
+          />
+        </ListGroup>
+      )}
+    </View>
+  );
+
+  return (
+    <Screen
+      testID="routine-form-screen"
+      scroll={false}
+      padded={false}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
+    >
+      <Stack.Screen options={{ title }} />
+      <Animated.FlatList
+        data={blocks}
+        keyExtractor={keyByBlock}
+        renderItem={renderBlock}
+        extraData={renderBlock}
+        {...(reducedMotion ? {} : { itemLayoutAnimation: LinearTransition.duration(200).easing(easing.standard) })}
+        ItemSeparatorComponent={GroupedRowSeparator}
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        ListEmptyComponent={
+          <View
+            style={[
+              styles.emptyBlocks,
+              { backgroundColor: theme.colors.surface, borderRadius: theme.radius.group, padding: theme.space.md }
+            ]}
+          >
+            <Text variant="headline">Todavía no hay ejercicios</Text>
+            <Text variant="footnote" tone="secondary">
+              Añadí ejercicios desde tu biblioteca. Podés repetir el mismo ejercicio en bloques independientes.
+            </Text>
+          </View>
+        }
+        contentContainerStyle={{
+          paddingHorizontal: theme.space.gutter,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xl
+        }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        removeClippedSubviews={false}
+      />
+
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            gap: theme.space.xs,
+            paddingHorizontal: theme.space.gutter,
+            paddingTop: theme.space.xs,
+            paddingBottom: insets.bottom + theme.space.xs,
+            backgroundColor: theme.colors.background,
+            borderTopColor: theme.colors.separator
+          }
+        ]}
+      >
+        {saveError != null ? (
+          <Text variant="footnote" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {saveError}
+          </Text>
+        ) : null}
+        <Button
+          label="Guardar rutina"
+          accessibilityLabel={saving ? 'Guardando rutina...' : 'Guardar rutina'}
+          size="lg"
+          fullWidth
+          haptic={null}
+          loading={saving}
+          disabled={busy}
+          testID="routine-save"
+          onPress={() => {
+            void handleSave();
+          }}
+        />
+      </View>
+
+      <AddExercisesSheet
+        key={sheetSession}
+        visible={sheetVisible}
+        exercises={availableExercises}
+        inRoutineIds={inRoutineIds}
+        onClose={closeSheet}
+        onConfirm={handleAddExercises}
+      />
     </Screen>
   );
 }
 
-type InlineActionButtonProps = {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-};
-
-/** Compact bordered control: ink for ordering, danger for removal. Never filled. */
-const InlineActionButton = ({
-  label,
-  onPress,
-  disabled = false,
-  danger = false
-}: InlineActionButtonProps): React.JSX.Element => {
-  const { theme } = useTheme();
-  const tone = disabled ? theme.colors.textMuted : danger ? theme.colors.danger : theme.colors.text;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed, focused }: PressState) => [
-        styles.inlineButton,
-        {
-          borderRadius: theme.radius.sm,
-          borderWidth: theme.rules.hair,
-          borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
-          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-        }
-      ]}
-    >
-      <Text style={[theme.type.label, { color: tone }]}>{label}</Text>
-    </Pressable>
-  );
-};
-
 const styles = StyleSheet.create({
-  contentContainer: {
-    paddingBottom: 24,
-    gap: 16
-  },
-  heading: {
-    paddingTop: 8
-  },
-  field: {
-    gap: 8,
-    paddingVertical: 14
-  },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10
-  },
-  notesInput: {
-    minHeight: 96,
-    textAlignVertical: 'top'
-  },
-  section: {
-    paddingTop: 8
-  },
-  sectionTitle: {
-    paddingBottom: 12
-  },
-  sectionNote: {
-    paddingBottom: 12
-  },
-  listContainer: {
-    gap: 0
-  },
-  listRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 8
-  },
-  rowTitle: {
-    flex: 1
-  },
-  rowAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4
-  },
-  blockCard: {
-    paddingVertical: 12,
-    gap: 10
-  },
-  blockHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14
-  },
-  blockIndex: {
-    minWidth: 44
-  },
-  blockMain: {
-    flex: 1,
-    gap: 2
-  },
-  blockOrderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6
-  },
-  blockActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap'
-  },
-  inlineButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 14
-  },
-  actions: {
-    gap: 10
-  },
-  cancelButton: {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16
-  }
+  notesInput: { minHeight: 88, textAlignVertical: 'top' },
+  emptyBlocks: { gap: 4 },
+  bottomBar: { borderTopWidth: StyleSheet.hairlineWidth }
 });

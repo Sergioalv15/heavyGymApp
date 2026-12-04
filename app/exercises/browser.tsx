@@ -1,56 +1,81 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Platform, ScrollView, View, type ListRenderItem, type ViewStyle } from 'react-native';
 
-import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
-import { getMuscleGroupLabel, MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
+import { getMuscleGroupLabel, MUSCLE_GROUPS } from '@/src/constants/muscleGroups';
 import { createGymRepository, type ExerciseRecord } from '@/src/db/gymRepository';
+import {
+  GroupedListSkeleton,
+  GroupedRowSeparator,
+  hasActiveFilters,
+  resolveExerciseBackPath,
+  resolveReturnTo,
+  useGroupedRowStyle,
+  type GroupFilter
+} from '@/src/features/exercises';
 import { useTheme } from '@/src/theme';
+import { Button, Chip, EmptyState, ErrorState, ListRow, Screen, Text, TextField } from '@/src/ui';
 
-type ReturnTo = 'tab' | 'browser';
+/** Typing pause before the library query runs. */
+const SEARCH_DEBOUNCE_MS = 200;
 
-type PressState = { pressed: boolean; focused?: boolean };
+const keyById = (item: ExerciseRecord): string => String(item.id);
 
-const resolveReturnTo = (value: string | string[] | undefined): ReturnTo => {
-  if (value === 'browser') {
-    return 'browser';
-  }
-  return 'tab';
-};
+type BrowserRowProps = { exercise: ExerciseRecord; rowStyle: ViewStyle; onOpen: (exerciseId: number) => void };
 
-const resolveBackPath = (returnTo: ReturnTo): '/(tabs)/exercises' | '/exercises/browser?returnTo=tab' => {
-  if (returnTo === 'browser') {
-    return '/exercises/browser?returnTo=tab';
-  }
-  return '/(tabs)/exercises';
-};
+const BrowserRow = memo(function BrowserRow({ exercise, rowStyle, onOpen }: BrowserRowProps): React.JSX.Element {
+  const hasNotes = exercise.notes != null && exercise.notes.trim().length > 0;
+  return (
+    <View style={rowStyle}>
+      <ListRow
+        title={exercise.name}
+        subtitle={hasNotes ? (exercise.notes ?? undefined) : 'Sin notas'}
+        value={getMuscleGroupLabel(exercise.muscleGroup)}
+        chevron
+        accessibilityHint="Abre el ejercicio"
+        onPress={() => onOpen(exercise.id)}
+      />
+    </View>
+  );
+});
 
 export default function ExerciseBrowserScreen(): React.JSX.Element {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
   const { theme } = useTheme();
   const router = useRouter();
+  const groupedRowStyle = useGroupedRowStyle();
   const params = useLocalSearchParams<{ returnTo?: string | string[] }>();
 
   const [query, setQuery] = useState('');
-  const [selectedGroup, setSelectedGroup] = useState<MuscleGroupValue | 'all'>('all');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<GroupFilter>('all');
   const [items, setItems] = useState<ExerciseRecord[]>([]);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [queryFocused, setQueryFocused] = useState(false);
+  /** Ignores responses of superseded searches. */
+  const requestRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const loadExercises = useCallback(async () => {
+    const request = ++requestRef.current;
     try {
-      setStatus('loading');
+      // Keep the current results on screen while a refinement loads (no skeleton flash per keystroke).
+      setStatus((current) => (current === 'success' ? current : 'loading'));
       const muscleGroup = selectedGroup === 'all' ? null : selectedGroup;
-      const results = await repository.searchExercises(query, muscleGroup);
+      const results = await repository.searchExercises(debouncedQuery, muscleGroup);
+      if (request !== requestRef.current) return;
       setItems(results);
       setStatus('success');
     } catch {
+      if (request !== requestRef.current) return;
       setStatus('error');
     }
-  }, [query, repository, selectedGroup]);
+  }, [debouncedQuery, repository, selectedGroup]);
 
   useFocusEffect(
     useCallback(() => {
@@ -59,282 +84,118 @@ export default function ExerciseBrowserScreen(): React.JSX.Element {
   );
 
   const returnTo = resolveReturnTo(params.returnTo);
+  const filtersActive = hasActiveFilters(debouncedQuery, selectedGroup);
+
+  const createExercise = useCallback(() => router.push('/exercises/new?returnTo=browser'), [router]);
+  const openExercise = useCallback(
+    (exerciseId: number) => router.push(`/exercises/${exerciseId}?returnTo=browser`),
+    [router]
+  );
+  const clearFilters = useCallback(() => {
+    setQuery('');
+    setDebouncedQuery('');
+    setSelectedGroup('all');
+  }, []);
+
+  const count = items.length;
+  const renderItem = useCallback<ListRenderItem<ExerciseRecord>>(
+    ({ item, index }) => <BrowserRow exercise={item} rowStyle={groupedRowStyle(index, count)} onOpen={openExercise} />,
+    [count, groupedRowStyle, openExercise]
+  );
+
+  const header = (
+    <View style={{ gap: theme.space.md, paddingBottom: theme.space.md }}>
+      <Text variant="callout" tone="secondary">
+        Buscá por nombre o filtrá por grupo muscular.
+      </Text>
+      <TextField
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Buscar por nombre"
+        accessibilityLabel="Buscar ejercicio por nombre"
+        clearable
+        autoCorrect={false}
+        returnKeyType="search"
+        onSubmitEditing={() => setDebouncedQuery(query)}
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={{ marginHorizontal: -theme.space.gutter }}
+        contentContainerStyle={{ gap: theme.space.xs, paddingHorizontal: theme.space.gutter }}
+      >
+        <Chip label="Todos" selected={selectedGroup === 'all'} onPress={() => setSelectedGroup('all')} />
+        {MUSCLE_GROUPS.map((group) => (
+          <Chip
+            key={group.value}
+            label={group.label}
+            selected={selectedGroup === group.value}
+            onPress={() => setSelectedGroup(selectedGroup === group.value ? 'all' : group.value)}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
 
   return (
-    <Screen testID="exercise-browser-screen">
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
-          Explorar biblioteca
-        </Text>
-        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>
-          Buscá por nombre o filtrá por grupo muscular.
-        </Text>
-      </View>
-
-      {/* Filter bar: input, group chips and actions under one bar rule. */}
-      <View
-        style={[
-          styles.filterBar,
-          { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar, paddingTop: theme.spacing.md }
-        ]}
-      >
-        <TextInput
-          accessibilityLabel="Buscar ejercicio por nombre"
-          placeholder="Buscar por nombre"
-          placeholderTextColor={theme.colors.textMuted}
-          value={query}
-          onChangeText={setQuery}
-          onFocus={() => {
-            setQueryFocused(true);
-          }}
-          onBlur={() => {
-            setQueryFocused(false);
-          }}
-          style={[
-            styles.input,
-            theme.type.body,
-            {
-              color: theme.colors.text,
-              borderColor: queryFocused ? theme.colors.focus : theme.colors.border,
-              borderWidth: theme.rules.hair,
-              borderRadius: theme.radius.sm,
-              backgroundColor: theme.colors.surface
-            }
-          ]}
-        />
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          <FilterChip
-            label="Todos"
-            active={selectedGroup === 'all'}
-            onPress={() => {
-              setSelectedGroup('all');
-            }}
-          />
-          {MUSCLE_GROUPS.map((group) => (
-            <FilterChip
-              key={group.value}
-              label={group.label}
-              active={selectedGroup === group.value}
-              onPress={() => {
-                setSelectedGroup(group.value);
-              }}
+    <Screen scroll={false} padded={false}>
+      <FlatList
+        testID="exercise-browser-screen"
+        data={status === 'success' ? items : []}
+        keyExtractor={keyById}
+        renderItem={renderItem}
+        ItemSeparatorComponent={GroupedRowSeparator}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          status === 'loading' ? (
+            <GroupedListSkeleton accessibilityLabel="Cargando ejercicios..." />
+          ) : status === 'error' ? (
+            <ErrorState
+              title="No pudimos cargar resultados"
+              description="Reintentá para volver a consultar tu biblioteca local."
+              onRetry={() => void loadExercises()}
             />
-          ))}
-        </ScrollView>
-
-        <View style={styles.topActionsRow}>
-          <View style={styles.secondaryAction}>
-            <SecondaryButton
-              label="Buscar"
+          ) : filtersActive ? (
+            <EmptyState
+              icon="search-outline"
+              title="No hay ejercicios para esos filtros"
+              description="Probá otro nombre, cambiá el grupo muscular o creá un ejercicio nuevo."
+              actionLabel="Limpiar filtros"
+              onAction={clearFilters}
+            />
+          ) : (
+            <EmptyState
+              icon="barbell-outline"
+              title="Tu biblioteca está vacía"
+              description="Creá tu primer ejercicio para poder usarlo después en tus rutinas y sesiones."
+              actionLabel="Crear ejercicio"
+              onAction={createExercise}
+            />
+          )
+        }
+        ListFooterComponent={
+          <View style={{ gap: theme.space.xs, marginTop: theme.space.lg }}>
+            <Button label="Crear ejercicio" icon="add" variant="secondary" fullWidth onPress={createExercise} />
+            <Button
+              label="Volver"
+              variant="tertiary"
+              fullWidth
               onPress={() => {
-                void loadExercises();
+                router.replace(resolveExerciseBackPath(returnTo));
               }}
             />
           </View>
-          <View style={styles.primaryAction}>
-            <PrimaryButton
-              label="Crear ejercicio"
-              onPress={() => {
-                router.push('/exercises/new?returnTo=browser');
-              }}
-            />
-          </View>
-        </View>
-      </View>
-
-      {status === 'loading' ? (
-        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando ejercicios...</Text>
-      ) : null}
-
-      {status === 'error' ? (
-        <EmptyState
-          title="No pudimos cargar resultados"
-          description="Reintentá para volver a consultar tu biblioteca local."
-          actionLabel="Reintentar"
-          onActionPress={() => {
-            void loadExercises();
-          }}
-        />
-      ) : null}
-
-      {status === 'success' && items.length === 0 ? (
-        <EmptyState
-          title="No hay ejercicios para esos filtros"
-          description="Probá otro nombre, cambiá el grupo muscular o creá un ejercicio nuevo."
-          actionLabel="Crear ejercicio"
-          onActionPress={() => {
-            router.push('/exercises/new?returnTo=browser');
-          }}
-        />
-      ) : null}
-
-      {/* Signature: the library as a ruled ledger, one hairline per exercise. */}
-      {status === 'success' && items.length > 0 ? (
-        <View
-          style={{
-            borderTopColor: theme.colors.ruleStrong,
-            borderTopWidth: theme.rules.bar,
-            borderBottomColor: theme.colors.ruleStrong,
-            borderBottomWidth: theme.rules.bar
-          }}
-        >
-          {items.map((exercise, index) => (
-            <View
-              key={exercise.id}
-              style={{ borderTopColor: theme.colors.rule, borderTopWidth: index === 0 ? 0 : theme.rules.hair }}
-            >
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  router.push(`/exercises/${exercise.id}?returnTo=browser`);
-                }}
-                style={({ pressed, focused }: PressState) => [
-                  styles.exerciseItem,
-                  {
-                    borderRadius: theme.radius.sm,
-                    borderWidth: theme.rules.bar,
-                    borderColor: focused === true ? theme.colors.focus : 'transparent',
-                    backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-                  }
-                ]}
-              >
-                <View style={styles.exerciseMain}>
-                  <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]} numberOfLines={1}>
-                    {exercise.name}
-                  </Text>
-                  <Text style={[theme.type.label, { color: theme.colors.textMuted }]} numberOfLines={2}>
-                    {exercise.notes != null && exercise.notes.trim().length > 0 ? exercise.notes : 'Sin notas'}
-                  </Text>
-                </View>
-                <Text style={[theme.type.label, styles.exerciseMeta, { color: theme.colors.text }]} numberOfLines={1}>
-                  {getMuscleGroupLabel(exercise.muscleGroup)}
-                </Text>
-                <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <SecondaryButton
-        label="Volver"
-        onPress={() => {
-          router.replace(resolveBackPath(returnTo));
+        }
+        contentContainerStyle={{
+          paddingHorizontal: theme.space.gutter,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xxl
         }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        initialNumToRender={12}
       />
     </Screen>
   );
 }
-
-type FilterChipProps = {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-};
-
-const FilterChip = ({ label, active, onPress }: FilterChipProps): React.JSX.Element => {
-  const { theme } = useTheme();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed, focused }: PressState) => [
-        styles.filterChip,
-        {
-          borderRadius: theme.radius.sm,
-          borderWidth: theme.rules.hair,
-          borderColor: focused === true ? theme.colors.focus : active ? theme.colors.onPrimary : theme.colors.border,
-          backgroundColor: active ? theme.colors.primary : pressed ? theme.colors.surfaceMuted : 'transparent'
-        }
-      ]}
-    >
-      <Text style={[theme.type.label, { color: active ? theme.colors.onPrimary : theme.colors.text }]}>{label}</Text>
-    </Pressable>
-  );
-};
-
-type SecondaryButtonProps = {
-  label: string;
-  onPress: () => void;
-};
-
-/** The second control of the pair: bordered 2px in ink, display caps. */
-const SecondaryButton = ({ label, onPress }: SecondaryButtonProps): React.JSX.Element => {
-  const { theme } = useTheme();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed, focused }: PressState) => [
-        styles.secondaryButton,
-        {
-          borderRadius: theme.radius.sm,
-          borderWidth: theme.rules.bar,
-          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
-          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-        }
-      ]}
-    >
-      <Text style={[theme.type.button, { color: theme.colors.text }]}>{label}</Text>
-    </Pressable>
-  );
-};
-
-const styles = StyleSheet.create({
-  header: {
-    gap: 4,
-    paddingTop: 8
-  },
-  filterBar: {
-    gap: 12
-  },
-  input: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10
-  },
-  filterRow: {
-    gap: 6,
-    paddingRight: 8
-  },
-  filterChip: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 12
-  },
-  topActionsRow: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  secondaryAction: {
-    flex: 1
-  },
-  primaryAction: {
-    flex: 1.4
-  },
-  secondaryButton: {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16
-  },
-  exerciseItem: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 8
-  },
-  exerciseMain: {
-    flex: 1,
-    gap: 2
-  },
-  exerciseMeta: {
-    maxWidth: '38%',
-    textAlign: 'right'
-  }
-});
