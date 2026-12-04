@@ -196,10 +196,16 @@ export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Elemen
 
   const setMode = useCallback(
     async (nextMode: AppThemeMode): Promise<void> => {
+      const previousMode = persistedMode;
       setPersistedMode(nextMode);
-      await repository.setAppThemeMode(nextMode);
+      try {
+        await repository.setAppThemeMode(nextMode);
+      } catch {
+        // Persistence failed: revert so the UI matches what is stored, without an unhandled rejection.
+        setPersistedMode(previousMode);
+      }
     },
-    [repository]
+    [persistedMode, repository]
   );
 
   const toggleMode = useCallback(async (): Promise<void> => {

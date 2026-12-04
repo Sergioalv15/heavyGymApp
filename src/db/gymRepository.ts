@@ -606,7 +606,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
         );
         routineId = created.lastInsertRowId;
       } else {
-        await db.runAsync(
+        const updated = await db.runAsync(
           `UPDATE routines SET
              name = ?,
              notes = ?,
@@ -617,6 +617,9 @@ export const createGymRepository = (db: SQLiteDatabase) => {
           now,
           routineId
         );
+        if (updated.changes === 0) {
+          throw new Error('No encontramos la rutina');
+        }
         await db.runAsync('DELETE FROM routine_exercises WHERE routine_id = ?;', routineId);
       }
 

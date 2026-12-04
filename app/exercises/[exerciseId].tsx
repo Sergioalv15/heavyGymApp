@@ -7,6 +7,7 @@ import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
 import { createGymRepository } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+import { confirmAsync } from '@/src/utils/confirm';
 
 type ReturnTo = 'tab' | 'browser';
 
@@ -46,6 +47,8 @@ export default function ExerciseFormScreen(): React.JSX.Element {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [deleteStatus, setDeleteStatus] = useState<'idle' | 'deleting' | 'error'>('idle');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [focusedField, setFocusedField] = useState<'name' | 'notes' | null>(null);
 
   const returnTo = resolveReturnTo(params.returnTo);
@@ -134,24 +137,27 @@ export default function ExerciseFormScreen(): React.JSX.Element {
     if (id == null) {
       return;
     }
-    if (!confirm('¿Estás seguro de que deseas eliminar este ejercicio? Esta acción no se puede deshacer.')) {
+    const confirmed = await confirmAsync({
+      title: 'Eliminar ejercicio',
+      message: '¿Estás seguro de que deseas eliminar este ejercicio? Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) {
       return;
     }
     try {
-      setStatus('error');
-      setTimeout(() => {
-        setStatus('ready');
-      }, 500);
+      setDeleteStatus('deleting');
+      setDeleteError(null);
       await repository.deleteExercise(id);
+      setDeleteStatus('idle');
       setTimeout(() => {
         router.replace(resolveBackPath(returnTo));
       }, 350);
     } catch (error) {
-      setStatus('error');
-      setSaveError(error instanceof Error ? error.message : 'Error al eliminar ejercicio');
-      setTimeout(() => {
-        setStatus('ready');
-      }, 500);
+      setDeleteStatus('error');
+      setDeleteError(error instanceof Error ? error.message : 'Error al eliminar ejercicio');
     }
   };
 
@@ -314,6 +320,10 @@ export default function ExerciseFormScreen(): React.JSX.Element {
             <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
           ) : null}
 
+          {deleteStatus === 'error' && deleteError != null ? (
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{deleteError}</Text>
+          ) : null}
+
           <View style={styles.actions}>
             <PrimaryButton
               label={saveStatus === 'saving' ? 'Guardando...' : 'Guardar ejercicio'}
@@ -330,13 +340,18 @@ export default function ExerciseFormScreen(): React.JSX.Element {
               }}
             />
 
-            <OutlineButton
-              label="Eliminar Ejercicio"
-              destructive
-              onPress={() => {
-                void handleDel(exerciseId);
-              }}
-            />
+            {isCreateMode ? null : (
+              <OutlineButton
+                label={deleteStatus === 'deleting' ? 'Eliminando...' : 'Eliminar Ejercicio'}
+                destructive
+                onPress={() => {
+                  if (deleteStatus === 'deleting') {
+                    return;
+                  }
+                  void handleDel(exerciseId);
+                }}
+              />
+            )}
           </View>
         </View>
       ) : null}

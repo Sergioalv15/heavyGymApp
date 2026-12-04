@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type ExerciseRecord, type RoutineRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+import { confirmAsync } from '@/src/utils/confirm';
 
 type SelectedRoutineBlock = {
   key: string;
@@ -174,10 +175,17 @@ export default function RoutineFormScreen(): React.JSX.Element {
   };
 
   const handleDeleteRoutine = async (): Promise<void> => {
-    if (!confirm('¿Estás seguro de que deseas eliminar toda esta rutina? Esta acción no se puede deshacer.')) {
+    if (!routineId) {
       return;
     }
-    if (!routineId) {
+    const confirmed = await confirmAsync({
+      title: 'Eliminar rutina',
+      message: '¿Estás seguro de que deseas eliminar toda esta rutina? Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -192,33 +200,6 @@ export default function RoutineFormScreen(): React.JSX.Element {
     } catch (error) {
       setSaveStatus('error');
       setSaveError(error instanceof Error ? error.message : 'Error al eliminar rutina');
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 500);
-    }
-  };
-
-  const handleDeleteExercise = async (exerciseId: number): Promise<void> => {
-    if (
-      !confirm('¿Estás seguro de que deseas eliminar este ejercicio de la rutina? Esta acción no se puede deshacer.')
-    ) {
-      return;
-    }
-    try {
-      setSaveStatus('error');
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 500);
-      await repository.deleteExercise(exerciseId);
-      setSelectedBlocks((previous) => previous.filter((block) => block.exerciseId !== exerciseId));
-      setSaveStatus('success');
-      setSaveError(null);
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 500);
-    } catch (error) {
-      setSaveStatus('error');
-      setSaveError(error instanceof Error ? error.message : 'Error al eliminar ejercicio de la rutina');
       setTimeout(() => {
         setSaveStatus('idle');
       }, 500);
@@ -432,19 +413,6 @@ export default function RoutineFormScreen(): React.JSX.Element {
                     </View>
                   </View>
                 ))}
-
-                {isCreateMode ? null : (
-                  <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 8 }]}>
-                    \
-                    <InlineActionButton
-                      label="Eliminar Ejercicio de la rutina"
-                      danger
-                      onPress={() => {
-                        handleDeleteExercise(exerciseId);
-                      }}
-                    />
-                  </View>
-                )}
               </View>
             )}
 
@@ -466,12 +434,11 @@ export default function RoutineFormScreen(): React.JSX.Element {
           {/* Botón de eliminar rutina solo en modo edición */}
           {isCreateMode ? null : (
             <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 12 }]}>
-              \
               <InlineActionButton
                 label="Eliminar rutina"
                 danger
                 onPress={() => {
-                  handleDeleteRoutine();
+                  void handleDeleteRoutine();
                 }}
               />
             </View>
@@ -480,10 +447,6 @@ export default function RoutineFormScreen(): React.JSX.Element {
           <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
             El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.
           </Text>
-
-          {saveStatus === 'error' && saveError != null ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
-          ) : null}
 
           <View style={styles.actions}>
             <PrimaryButton

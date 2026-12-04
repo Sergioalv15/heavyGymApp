@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type WorkoutSessionRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+import { confirmAsync } from '@/src/utils/confirm';
 import { formatDateTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
 
@@ -186,18 +187,19 @@ export default function SessionDetailScreen(): React.JSX.Element {
   };
 
   const handleDeleteSet = async (setId: number): Promise<void> => {
-    Alert.alert('Eliminar serie', '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          void withSavingAction(async () => {
-            await repository.deleteSet(setId);
-          });
-        }
-      }
-    ]);
+    const confirmed = await confirmAsync({
+      title: 'Eliminar serie',
+      message: '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) {
+      return;
+    }
+    await withSavingAction(async () => {
+      await repository.deleteSet(setId);
+    });
   };
 
   const handleFinishSession = async (): Promise<void> => {
@@ -205,26 +207,23 @@ export default function SessionDetailScreen(): React.JSX.Element {
       return;
     }
 
-    Alert.alert(
-      'Finalizar entrenamiento',
-      '¿Querés finalizar la sesión? Después de finalizarla no vas a poder editar las series.',
-      [
-        { text: 'Seguir entrenando', style: 'cancel' },
-        {
-          text: 'Finalizar',
-          style: 'default',
-          onPress: async () => {
-            const ok = await withSavingAction(async () => {
-              await repository.finishWorkoutSession(session.id);
-            });
+    const confirmed = await confirmAsync({
+      title: 'Finalizar entrenamiento',
+      message: '¿Querés finalizar la sesión? Después de finalizarla no vas a poder editar las series.',
+      confirmLabel: 'Finalizar',
+      cancelLabel: 'Seguir entrenando'
+    });
+    if (!confirmed) {
+      return;
+    }
 
-            if (ok) {
-              router.replace(`/(tabs)/history?openSessionId=${session.id}&openRequest=${Date.now()}`);
-            }
-          }
-        }
-      ]
-    );
+    const ok = await withSavingAction(async () => {
+      await repository.finishWorkoutSession(session.id);
+    });
+
+    if (ok) {
+      router.replace(`/(tabs)/history?openSessionId=${session.id}&openRequest=${Date.now()}`);
+    }
   };
 
   const isLocked = session == null || session.status !== 'active' || actionStatus === 'saving';
