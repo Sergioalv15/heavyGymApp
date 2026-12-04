@@ -186,12 +186,7 @@ export default function ExerciseFormScreen(): React.JSX.Element {
           </Text>
 
           {/* The form as a ruled sheet: bar rule opens it, hairlines part the fields. */}
-          <View
-            style={[
-              styles.form,
-              { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }
-            ]}
-          >
+          <View style={[styles.form, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
             <View style={styles.field}>
               <Text style={[theme.type.label, { color: theme.colors.text }]}>Nombre *</Text>
               <TextInput
@@ -254,7 +249,9 @@ export default function ExerciseFormScreen(): React.JSX.Element {
                         }
                       ]}
                     >
-                      <Text style={[theme.type.label, { color: selected ? theme.colors.onPrimary : theme.colors.text }]}>
+                      <Text
+                        style={[theme.type.label, { color: selected ? theme.colors.onPrimary : theme.colors.text }]}
+                      >
                         {option.label}
                       </Text>
                     </Pressable>
@@ -308,7 +305,9 @@ export default function ExerciseFormScreen(): React.JSX.Element {
           </View>
 
           {saveStatus === 'success' ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>Ejercicio guardado correctamente.</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>
+              Ejercicio guardado correctamente.
+            </Text>
           ) : null}
 
           {saveStatus === 'error' && saveError != null ? (

@@ -61,10 +61,7 @@ export default function ExercisesTabScreen(): React.JSX.Element {
         <>
           <Section title="Resumen">
             <View
-              style={[
-                styles.resumeBody,
-                { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }
-              ]}
+              style={[styles.resumeBody, { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }]}
             >
               <Text style={[theme.type.figure, { color: theme.colors.text }]}>{exercisesCount}</Text>
               <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>ejercicios guardados</Text>

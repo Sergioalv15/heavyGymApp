@@ -1,11 +1,14 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, PrimaryButton, Screen, SectionTitle } from '@/src/components/AppUi';
+import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type RoutineSummaryRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 export default function RoutinesTabScreen(): React.JSX.Element {
   const db = useSQLiteContext();
@@ -35,12 +38,12 @@ export default function RoutinesTabScreen(): React.JSX.Element {
   return (
     <Screen testID="routines-tab-screen">
       <View style={styles.spacer} />
-      <SectionTitle>Rutinas</SectionTitle>
+      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+        Rutinas
+      </Text>
 
       {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando rutinas...</Text>
-        </Card>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando rutinas...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -66,29 +69,42 @@ export default function RoutinesTabScreen(): React.JSX.Element {
               }}
             />
           ) : (
-            <View style={styles.listContainer}>
-              {routines.map((routine) => (
-                <Link key={routine.id} href={`/routines/${routine.id}`} asChild>
-                  <Pressable
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.routineCard,
-                      {
-                        borderColor: theme.colors.border,
-                        backgroundColor: theme.colors.surface,
-                        opacity: pressed ? 0.85 : 1
-                      }
-                    ]}
-                  >
-                    <Text style={[styles.routineName, { color: theme.colors.text }]}>{routine.name}</Text>
-                    <Text style={[styles.exerciseCount, { color: theme.colors.textMuted }]}>
-                      {routine.exerciseCount} ejercicio{routine.exerciseCount === 1 ? '' : 's'}
-                    </Text>
-                    {routine.notes != null && routine.notes.trim().length > 0 ? (
-                      <Text style={[styles.routineNotes, { color: theme.colors.textMuted }]}>{routine.notes}</Text>
-                    ) : null}
-                  </Pressable>
-                </Link>
+            /* The list as a ruled sheet: one bar rule opens it, hairlines part the routines. */
+            <View style={[styles.listContainer, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
+              {routines.map((routine, index) => (
+                <View key={routine.id} style={{ borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }}>
+                  <Link href={`/routines/${routine.id}`} asChild>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={({ pressed, focused }: PressState) => [
+                        styles.routineRow,
+                        {
+                          borderRadius: theme.radius.sm,
+                          borderWidth: theme.rules.bar,
+                          borderColor: focused === true ? theme.colors.focus : 'transparent',
+                          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+                        }
+                      ]}
+                    >
+                      <Text style={[theme.type.mono, styles.rowIndex, { color: theme.colors.textMuted }]}>
+                        {String(index + 1).padStart(2, '0')}
+                      </Text>
+                      <View style={styles.rowBody}>
+                        <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{routine.name}</Text>
+                        <View style={styles.countRow}>
+                          <Text style={[theme.type.mono, { color: theme.colors.text }]}>{routine.exerciseCount}</Text>
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+                            ejercicio{routine.exerciseCount === 1 ? '' : 's'}
+                          </Text>
+                        </View>
+                        {routine.notes != null && routine.notes.trim().length > 0 ? (
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{routine.notes}</Text>
+                        ) : null}
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+                    </Pressable>
+                  </Link>
+                </View>
               ))}
             </View>
           )}
@@ -104,32 +120,30 @@ export default function RoutinesTabScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  infoText: {
-    fontSize: 15,
-    lineHeight: 22
-  },
-  listContainer: {
-    gap: 10
-  },
-  routineCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4
-  },
-  routineName: {
-    fontSize: 16,
-    fontWeight: '700'
-  },
-  exerciseCount: {
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  routineNotes: {
-    fontSize: 13,
-    lineHeight: 19
-  },
   spacer: {
     height: 16
+  },
+  listContainer: {
+    gap: 0
+  },
+  routineRow: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 6
+  },
+  rowIndex: {
+    minWidth: 24
+  },
+  rowBody: {
+    flex: 1,
+    gap: 2
+  },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6
   }
 });

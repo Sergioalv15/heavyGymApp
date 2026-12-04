@@ -1,9 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
+import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type ExerciseRecord, type RoutineRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 
@@ -12,6 +13,8 @@ type SelectedRoutineBlock = {
   exerciseId: number;
   exerciseName: string;
 };
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 const buildBlock = (exerciseId: number, exerciseName: string): SelectedRoutineBlock => ({
   key: `${exerciseId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -50,6 +53,7 @@ export default function RoutineFormScreen(): React.JSX.Element {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [exercisesError, setExercisesError] = useState<string | null>(null);
+  const [focusedField, setFocusedField] = useState<'name' | 'notes' | null>(null);
 
   const goBackToList = useCallback(() => {
     router.replace('/(tabs)/routines');
@@ -221,12 +225,17 @@ export default function RoutineFormScreen(): React.JSX.Element {
     }
   };
 
+  const inputBorder = (field: 'name' | 'notes', hasError: boolean): string => {
+    if (focusedField === field) {
+      return theme.colors.focus;
+    }
+    return hasError ? theme.colors.danger : theme.colors.border;
+  };
+
   return (
     <Screen testID="routine-form-screen">
       {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>Cargando formulario de rutina...</Text>
-        </Card>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando formulario de rutina...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -239,76 +248,130 @@ export default function RoutineFormScreen(): React.JSX.Element {
       ) : null}
 
       {status === 'ready' ? (
-        <ScrollView contentContainerStyle={styles.contentContainer}>
-          <Text style={[styles.label, { color: theme.colors.text }]}>{isCreateMode ? 'Crear rutina' : 'Editar rutina'}</Text>
-          <View style={styles.formSection}>
-            <Text style={[styles.label, { color: theme.colors.text }]}>Nombre de rutina *</Text>
-            <TextInput
-              accessibilityLabel="Nombre de la rutina"
-              placeholder="Ej: Push A"
-              placeholderTextColor={theme.colors.textMuted}
-              value={name}
-              onChangeText={setName}
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  borderBottomColor: nameError != null ? theme.colors.danger : theme.colors.border,
-                  borderBottomWidth: 1
-                }
-              ]}
-            />
-            {nameError != null ? <Text style={[styles.errorText, { color: theme.colors.danger }]}>{nameError}</Text> : null}
+        <View style={styles.contentContainer}>
+          <Text accessibilityRole="header" style={[theme.type.display, styles.heading, { color: theme.colors.text }]}>
+            {isCreateMode ? 'Crear rutina' : 'Editar rutina'}
+          </Text>
 
-            <Text style={[styles.label, { color: theme.colors.text }]}>Notas (opcional)</Text>
-            <TextInput
-              accessibilityLabel="Notas de la rutina"
-              placeholder="Ej: Mantener 1 RIR en todos los compuestos"
-              placeholderTextColor={theme.colors.textMuted}
-              multiline
-              value={notes}
-              onChangeText={setNotes}
+          {/* The form as a ruled sheet: bar rule opens it, hairlines part the fields. */}
+          <View style={{ borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }}>
+            <View style={styles.field}>
+              <Text style={[theme.type.label, { color: theme.colors.text }]}>Nombre de rutina *</Text>
+              <TextInput
+                accessibilityLabel="Nombre de la rutina"
+                placeholder="Ej: Push A"
+                placeholderTextColor={theme.colors.textMuted}
+                value={name}
+                onChangeText={setName}
+                onFocus={() => {
+                  setFocusedField('name');
+                }}
+                onBlur={() => {
+                  setFocusedField(null);
+                }}
+                style={[
+                  styles.input,
+                  theme.type.body,
+                  {
+                    color: theme.colors.text,
+                    borderColor: inputBorder('name', nameError != null),
+                    borderWidth: theme.rules.hair,
+                    borderRadius: theme.radius.sm,
+                    backgroundColor: theme.colors.surface
+                  }
+                ]}
+              />
+              {nameError != null ? <Text style={[theme.type.label, { color: theme.colors.danger }]}>{nameError}</Text> : null}
+            </View>
+
+            <View
               style={[
-                styles.input,
-                styles.notesInput,
+                styles.field,
                 {
-                  color: theme.colors.text,
-                  borderBottomColor: theme.colors.border,
-                  borderBottomWidth: 1
+                  borderTopColor: theme.colors.rule,
+                  borderTopWidth: theme.rules.hair,
+                  borderBottomColor: theme.colors.rule,
+                  borderBottomWidth: theme.rules.hair
                 }
               ]}
-            />
+            >
+              <Text style={[theme.type.label, { color: theme.colors.text }]}>Notas (opcional)</Text>
+              <TextInput
+                accessibilityLabel="Notas de la rutina"
+                placeholder="Ej: Mantener 1 RIR en todos los compuestos"
+                placeholderTextColor={theme.colors.textMuted}
+                multiline
+                value={notes}
+                onChangeText={setNotes}
+                onFocus={() => {
+                  setFocusedField('notes');
+                }}
+                onBlur={() => {
+                  setFocusedField(null);
+                }}
+                style={[
+                  styles.input,
+                  styles.notesInput,
+                  theme.type.body,
+                  {
+                    color: theme.colors.text,
+                    borderColor: inputBorder('notes', false),
+                    borderWidth: theme.rules.hair,
+                    borderRadius: theme.radius.sm,
+                    backgroundColor: theme.colors.surface
+                  }
+                ]}
+              />
+            </View>
           </View>
 
-          <Text style={[styles.label, { color: theme.colors.text }]}>Ejercicios disponibles</Text>
-          {availableExercises.length === 0 ? (
-            <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>
-              No hay ejercicios en la biblioteca. Creá ejercicios desde la pestaña Ejercicios para poder componer una rutina.
+          <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
+            <Text accessibilityRole="header" style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}>
+              Ejercicios disponibles
             </Text>
-          ) : (
-            <View style={styles.listContainer}>
-              {availableExercises.map((exercise) => (
-                <Pressable
-                  key={exercise.id}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    handleAddExercise(exercise);
-                  }}
-                  style={({ pressed }) => [
-                    styles.listRow,
-                    { opacity: pressed ? 0.85 : 1 }
-                  ]}
-                >
-                  <Text style={[styles.rowTitle, { color: theme.colors.text }]}>{exercise.name}</Text>
-                  <Text style={[styles.rowAction, { color: theme.colors.primary }]}>Añadir bloque</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
+            {availableExercises.length === 0 ? (
+              <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
+                No hay ejercicios en la biblioteca. Creá ejercicios desde la pestaña Ejercicios para poder componer una rutina.
+              </Text>
+            ) : (
+              <View style={styles.listContainer}>
+                {availableExercises.map((exercise) => (
+                  <View key={exercise.id} style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        handleAddExercise(exercise);
+                      }}
+                      style={({ pressed, focused }: PressState) => [
+                        styles.listRow,
+                        {
+                          borderRadius: theme.radius.sm,
+                          borderWidth: theme.rules.bar,
+                          borderColor: focused === true ? theme.colors.focus : 'transparent',
+                          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+                        }
+                      ]}
+                    >
+                      <Text style={[theme.type.bodyStrong, styles.rowTitle, { color: theme.colors.text }]}>{exercise.name}</Text>
+                      <View style={styles.rowAction}>
+                        <Ionicons name="add" size={18} color={theme.colors.text} />
+                        <Text style={[theme.type.label, { color: theme.colors.text }]}>Añadir bloque</Text>
+                      </View>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
 
-          <Text style={[styles.label, { color: theme.colors.text }]}>Bloques de la rutina</Text>
+
+          {/* The training sheet: numbered blocks on one bar rule. */}
+          <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
+            <Text accessibilityRole="header" style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}>
+              Bloques de la rutina
+            </Text>
           {selectedBlocks.length === 0 ? (
-            <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>
+            <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
               Agregá ejercicios desde la lista superior. Podés repetir el mismo ejercicio en bloques independientes.
             </Text>
           ) : (
@@ -316,10 +379,20 @@ export default function RoutineFormScreen(): React.JSX.Element {
               {selectedBlocks.map((block, index) => (
                 <View
                   key={block.key}
-                  style={styles.blockCard}
+                  style={[styles.blockCard, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}
                 >
-                  <Text style={[styles.blockOrder, { color: theme.colors.textMuted }]}>Bloque {index + 1}</Text>
-                  <Text style={[styles.blockName, { color: theme.colors.text }]}>{block.exerciseName}</Text>
+                  <View style={styles.blockHeader}>
+                    <Text style={[theme.type.figure, styles.blockIndex, { color: theme.colors.text }]}>
+                      {String(index + 1).padStart(2, '0')}
+                    </Text>
+                    <View style={styles.blockMain}>
+                      <View style={styles.blockOrderRow}>
+                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Bloque</Text>
+                        <Text style={[theme.type.mono, { color: theme.colors.textMuted }]}>{index + 1}</Text>
+                      </View>
+                      <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{block.exerciseName}</Text>
+                    </View>
+                  </View>
 
                   <View style={styles.blockActionsRow}>
                     <InlineActionButton
@@ -361,14 +434,17 @@ export default function RoutineFormScreen(): React.JSX.Element {
             </View>
           )}
 
-          {exercisesError != null ? <Text style={[styles.errorText, { color: theme.colors.danger }]}>{exercisesError}</Text> : null}
+          {exercisesError != null ? (
+            <Text style={[theme.type.label, styles.sectionNote, { color: theme.colors.danger }]}>{exercisesError}</Text>
+          ) : null}
+          </View>
 
           {saveStatus === 'success' ? (
-            <Text style={[styles.successText, { color: theme.colors.success }]}>Rutina guardada correctamente.</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>Rutina guardada correctamente.</Text>
           ) : null}
 
           {saveStatus === 'error' && saveError != null ? (
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{saveError}</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
           ) : null}
 
           {/* Botón de eliminar rutina solo en modo edición */}
@@ -384,34 +460,38 @@ export default function RoutineFormScreen(): React.JSX.Element {
             </View>
           )}
 
-          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.</Text>
+          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.</Text>
 
           {saveStatus === 'error' && saveError != null ? (
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{saveError}</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
           ) : null}
 
-          <PrimaryButton
-            label={saveStatus === 'saving' ? 'Guardando rutina...' : 'Guardar rutina'}
-            disabled={saveStatus === 'saving'}
-            onPress={() => {
-              void handleSave();
-            }}
-          />
+          <View style={styles.actions}>
+            <PrimaryButton
+              label={saveStatus === 'saving' ? 'Guardando rutina...' : 'Guardar rutina'}
+              disabled={saveStatus === 'saving'}
+              onPress={() => {
+                void handleSave();
+              }}
+            />
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={goBackToList}
-              style={({ pressed }) => [
+            <Pressable
+              accessibilityRole="button"
+              onPress={goBackToList}
+              style={({ pressed, focused }: PressState) => [
                 styles.cancelButton,
                 {
-                  backgroundColor: theme.colors.primary,
-                  opacity: pressed ? 0.85 : 1
+                  borderRadius: theme.radius.sm,
+                  borderWidth: theme.rules.bar,
+                  borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+                  backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
                 }
               ]}
-          >
-            <Text style={[styles.cancelText, { color: theme.colors.onPrimary }]}>Cancelar</Text>
-          </Pressable>
-        </ScrollView>
+            >
+              <Text style={[theme.type.button, { color: theme.colors.text }]}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
     </Screen>
   );
@@ -424,23 +504,27 @@ type InlineActionButtonProps = {
   danger?: boolean;
 };
 
+/** Compact bordered control: ink for ordering, danger for removal. Never filled. */
 const InlineActionButton = ({ label, onPress, disabled = false, danger = false }: InlineActionButtonProps): React.JSX.Element => {
   const { theme } = useTheme();
+  const tone = disabled ? theme.colors.textMuted : danger ? theme.colors.danger : theme.colors.text;
 
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, focused }: PressState) => [
         styles.inlineButton,
         {
-          backgroundColor: danger ? theme.colors.danger : theme.colors.primary,
-          opacity: disabled ? 0.45 : pressed ? 0.85 : 1
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.hair,
+          borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
         }
       ]}
     >
-      <Text style={[styles.inlineButtonText, { color: theme.colors.onPrimary }]}>{label}</Text>
+      <Text style={[theme.type.label, { color: tone }]}>{label}</Text>
     </Pressable>
   );
 };
@@ -448,58 +532,72 @@ const InlineActionButton = ({ label, onPress, disabled = false, danger = false }
 const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 24,
-    gap: 10
+    gap: 16
   },
-  formSection: {
-    gap: 8
+  heading: {
+    paddingTop: 8
   },
-  helperText: {
-    fontSize: 14,
-    lineHeight: 21
-  },
-  label: {
-    fontSize: 15,
-    fontWeight: '700'
+  field: {
+    gap: 8,
+    paddingVertical: 14
   },
   input: {
-    minHeight: 46,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-    fontSize: 16
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 10
   },
   notesInput: {
     minHeight: 96,
     textAlignVertical: 'top'
   },
+  section: {
+    paddingTop: 8
+  },
+  sectionTitle: {
+    paddingBottom: 12
+  },
+  sectionNote: {
+    paddingBottom: 12
+  },
   listContainer: {
-    gap: 8
+    gap: 0
   },
   listRow: {
     minHeight: 48,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-    justifyContent: 'center',
-    gap: 4
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 8
   },
   rowTitle: {
-    fontSize: 15,
-    fontWeight: '700'
+    flex: 1
   },
   rowAction: {
-    fontSize: 13,
-    fontWeight: '700'
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
   },
   blockCard: {
-    paddingVertical: 8,
-    gap: 8
+    paddingVertical: 12,
+    gap: 10
   },
-  blockOrder: {
-    fontSize: 13,
-    fontWeight: '600'
+  blockHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14
   },
-  blockName: {
-    fontSize: 16,
-    fontWeight: '700'
+  blockIndex: {
+    minWidth: 44
+  },
+  blockMain: {
+    flex: 1,
+    gap: 2
+  },
+  blockOrderRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6
   },
   blockActionsRow: {
     flexDirection: 'row',
@@ -507,33 +605,18 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap'
   },
   inlineButton: {
-    minHeight: 38,
-    borderRadius: 10,
+    minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8
+    paddingHorizontal: 14
   },
-  inlineButtonText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  successText: {
-    fontSize: 14,
-    fontWeight: '700'
+  actions: {
+    gap: 10
   },
   cancelButton: {
-    minHeight: 44,
-    borderRadius: 12,
+    minHeight: 48,
     alignItems: 'center',
-    justifyContent: 'center'
-  },
-  cancelText: {
-    fontSize: 15,
-    fontWeight: '700'
+    justifyContent: 'center',
+    paddingHorizontal: 16
   }
 });
