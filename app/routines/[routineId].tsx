@@ -141,7 +141,7 @@ export default function RoutineFormScreen(): React.JSX.Element {
     });
   };
 
-  const handleRemove = (index: number): void => {
+  const handleRemoveExerciseFromRoutine = (index: number): void => {
     setSelectedBlocks((previous) => previous.filter((_, currentIndex) => currentIndex !== index));
   };
 
@@ -168,6 +168,56 @@ export default function RoutineFormScreen(): React.JSX.Element {
     } catch {
       setSaveStatus('error');
       setSaveError('No pudimos guardar la rutina. Reintentá en unos segundos.');
+    }
+  };
+
+  const handleDeleteRoutine = async (): Promise<void> => {
+    if (!confirm('¿Estás seguro de que deseas eliminar toda esta rutina? Esta acción no se puede deshacer.')) {
+      return;
+    }
+    if (!routineId) {
+      return;
+    }
+    try {
+      setSaveStatus('error');
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 500);
+      await repository.deleteRoutine(routineId);
+      setTimeout(() => {
+        goBackToList();
+      }, 350);
+    } catch (error) {
+      setSaveStatus('error');
+      setSaveError(error instanceof Error ? error.message : 'Error al eliminar rutina');
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 500);
+    }
+  };
+
+  const handleDeleteExercise = async (exerciseId: number): Promise<void> => {
+    if (!confirm('¿Estás seguro de que deseas eliminar este ejercicio de la rutina? Esta acción no se puede deshacer.')) {
+      return;
+    }
+    try {
+      setSaveStatus('error');
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 500);
+      await repository.deleteExercise(exerciseId);
+      setSelectedBlocks((previous) => previous.filter((block) => block.exerciseId !== exerciseId));
+      setSaveStatus('success');
+      setSaveError(null);
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 500);
+    } catch (error) {
+      setSaveStatus('error');
+      setSaveError(error instanceof Error ? error.message : 'Error al eliminar ejercicio de la rutina');
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 500);
     }
   };
 
@@ -290,22 +340,51 @@ export default function RoutineFormScreen(): React.JSX.Element {
                       label="Quitar"
                       danger
                       onPress={() => {
-                        handleRemove(index);
+                        handleRemoveExerciseFromRoutine(index);
                       }}
                     />
                   </View>
                 </View>
               ))}
+
+            {isCreateMode ? null : (
+              <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 8 }]}>\
+                <InlineActionButton
+                  label="Eliminar Ejercicio de la rutina"
+                  danger
+                  onPress={() => {
+                    handleDeleteExercise(exerciseId);
+                  }}
+                />
+              </View>
+            )}
             </View>
           )}
 
           {exercisesError != null ? <Text style={[styles.errorText, { color: theme.colors.danger }]}>{exercisesError}</Text> : null}
 
-          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.</Text>
-
           {saveStatus === 'success' ? (
             <Text style={[styles.successText, { color: theme.colors.success }]}>Rutina guardada correctamente.</Text>
           ) : null}
+
+          {saveStatus === 'error' && saveError != null ? (
+            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{saveError}</Text>
+          ) : null}
+
+          {/* Botón de eliminar rutina solo en modo edición */}
+          {isCreateMode ? null : (
+            <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 12 }]}>\
+              <InlineActionButton
+                label="Eliminar rutina"
+                danger
+                onPress={() => {
+                  handleDeleteRoutine();
+                }}
+              />
+            </View>
+          )}
+
+          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.</Text>
 
           {saveStatus === 'error' && saveError != null ? (
             <Text style={[styles.errorText, { color: theme.colors.danger }]}>{saveError}</Text>

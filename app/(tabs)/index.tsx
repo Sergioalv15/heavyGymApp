@@ -90,8 +90,8 @@ export default function HomeScreen(): React.JSX.Element {
               styles.settingsButton,
               {
                 backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-                borderColor: theme.colors.border,
-              },
+                borderColor: theme.colors.border
+              }
             ]}
           >
             <Ionicons name="settings-outline" size={22} color={theme.colors.textMuted} />
@@ -126,7 +126,9 @@ export default function HomeScreen(): React.JSX.Element {
           <View style={styles.stackSm}>
             {summary.activeSessionId != null ? (
               <>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>Tenés una sesión en curso lista para continuar.</Text>
+                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                  Tenés una sesión en curso lista para continuar.
+                </Text>
                 <PrimaryButton
                   label="Reanudar sesión"
                   onPress={() => {
@@ -136,7 +138,9 @@ export default function HomeScreen(): React.JSX.Element {
               </>
             ) : (
               <>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>No hay sesión activa. Podés empezar una nueva cuando quieras.</Text>
+                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                  No hay sesión activa. Podés empezar una nueva cuando quieras.
+                </Text>
                 <PrimaryButton
                   label="Ir a Entrenar"
                   onPress={() => {
@@ -151,7 +155,7 @@ export default function HomeScreen(): React.JSX.Element {
           <View style={styles.statsRow}>
             <StatItem
               label="Pasos hoy"
-              value={stepsData.isLoading ? '...' : (stepsData.steps != null ? stepsData.steps : '—')}
+              value={stepsData.isLoading ? '...' : stepsData.steps != null ? stepsData.steps : '—'}
             />
             <StatItem label="Rutinas" value={summary.routinesCount} />
           </View>
@@ -198,7 +202,13 @@ export default function HomeScreen(): React.JSX.Element {
             {bestMarksStatus === 'success' && topBestMarks.length > 0 ? (
               <View style={styles.stackSm}>
                 {topBestMarks.map((mark) => (
-                  <View key={`${mark.exerciseId ?? 'snapshot'}-${mark.exerciseName}`} style={[styles.bestMarkRow, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+                  <View
+                    key={`${mark.exerciseId ?? 'snapshot'}-${mark.exerciseName}`}
+                    style={[
+                      styles.bestMarkRow,
+                      { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
+                    ]}
+                  >
                     <Text style={[styles.bestMarkExercise, { color: theme.colors.text }]} numberOfLines={1}>
                       {mark.exerciseName}
                     </Text>
@@ -215,16 +225,23 @@ export default function HomeScreen(): React.JSX.Element {
             <>
               <SectionTitle>Última sesión completada</SectionTitle>
               <View style={styles.lastSessionBody}>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>Rutina: {summary.lastCompletedSessionRoutineName ?? 'Sin rutina'}</Text>
+                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                  Rutina: {summary.lastCompletedSessionRoutineName ?? 'Sin rutina'}
+                </Text>
                 <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>
-                  Finalizada: {summary.lastCompletedSessionCompletedAt != null ? formatDateTime(summary.lastCompletedSessionCompletedAt) : 'Fecha no disponible'}
+                  Finalizada:{' '}
+                  {summary.lastCompletedSessionCompletedAt != null
+                    ? formatDateTime(summary.lastCompletedSessionCompletedAt)
+                    : 'Fecha no disponible'}
                 </Text>
               </View>
               <View style={styles.stackSm}>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
-                    router.push(`/(tabs)/history?openSessionId=${summary.lastCompletedSessionId}&openRequest=${Date.now()}`);
+                    router.push(
+                      `/(tabs)/history?openSessionId=${summary.lastCompletedSessionId}&openRequest=${Date.now()}`
+                    );
                   }}
                   style={({ pressed }) => [
                     styles.ctaSecondary,
@@ -309,7 +326,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1.5,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'center'
   },
   spacer: {
     height: 16
@@ -347,7 +364,7 @@ const styles = StyleSheet.create({
     gap: 1
   },
   bestMarkExercise: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600'
   },
   bestMarkMetrics: {

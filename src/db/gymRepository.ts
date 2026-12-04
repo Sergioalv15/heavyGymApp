@@ -1029,6 +1029,50 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     });
   };
 
+  const deleteExercise = async (exerciseId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const exercise = await getExerciseById(exerciseId);
+      if (exercise == null) {
+        throw new Error('El ejercicio no existe.');
+      }
+
+      const inProgressSessions = await db.getFirstAsync<{ id: number }>(`
+        SELECT se.id
+        FROM session_exercises se
+        INNER JOIN workout_sessions ws ON ws.id = se.session_id
+        WHERE se.exercise_id = ? AND ws.status = 'active'
+      `, exerciseId);
+
+      if (inProgressSessions != null) {
+        throw new Error('No se puede eliminar un ejercicio que está en una sesión activa.');
+      }
+
+      const referencingRoutines = await db.getFirstAsync<{ id: number }>(`
+        SELECT re.routine_id
+        FROM routine_exercises re
+        WHERE re.exercise_id = ?
+        LIMIT 1
+      `, exerciseId);
+
+      if (referencingRoutines != null) {
+        throw new Error('No se puede eliminar un ejercicio usado por rutinas.');
+      }
+
+      await db.runAsync('DELETE FROM exercises WHERE id = ?;', exerciseId);
+    });
+  };
+
+  const deleteRoutine = async (routineId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const routine = await getRoutineById(routineId);
+      if (routine == null) {
+        throw new Error('La rutina no existe.');
+      }
+
+      await db.runAsync('DELETE FROM routines WHERE id = ?;', routineId);
+    });
+  };
+
   const finishWorkoutSession = async (sessionId: number): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
       const current = await db.getFirstAsync<WorkoutSessionRow>(
@@ -1070,6 +1114,8 @@ export const createGymRepository = (db: SQLiteDatabase) => {
   return {
     addSetToSessionExercise,
     createExercise,
+    deleteExercise,
+    deleteRoutine,
     deleteSet,
     finishWorkoutSession,
     getActiveWorkoutSession,

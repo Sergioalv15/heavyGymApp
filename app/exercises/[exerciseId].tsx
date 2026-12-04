@@ -127,6 +127,31 @@ export default function ExerciseFormScreen(): React.JSX.Element {
     }
   };
 
+  const handleDel = async (id: number | null): Promise<void> => {
+    if (id == null) {
+      return;
+    }
+    if (!confirm('¿Estás seguro de que deseas eliminar este ejercicio? Esta acción no se puede deshacer.')) {
+      return;
+    }
+    try {
+      setStatus('error');
+      setTimeout(() => {
+        setStatus('ready');
+      }, 500);
+      await repository.deleteExercise(id);
+      setTimeout(() => {
+        router.replace(resolveBackPath(returnTo));
+      }, 350);
+    } catch (error) {
+      setStatus('error');
+      setSaveError(error instanceof Error ? error.message : 'Error al eliminar ejercicio');
+      setTimeout(() => {
+        setStatus('ready');
+      }, 500);
+    }
+  };
+
   return (
     <Screen testID="exercise-form-screen">
       {status === 'loading' ? (
@@ -165,7 +190,9 @@ export default function ExerciseFormScreen(): React.JSX.Element {
                 }
               ]}
             />
-            {nameError != null ? <Text style={[styles.errorText, { color: theme.colors.danger }]}>{nameError}</Text> : null}
+            {nameError != null ? (
+              <Text style={[styles.errorText, { color: theme.colors.danger }]}>{nameError}</Text>
+            ) : null}
 
             <Text style={[styles.label, { color: theme.colors.text }]}>Grupo muscular principal *</Text>
             <View style={styles.muscleGroupGrid}>
@@ -187,7 +214,9 @@ export default function ExerciseFormScreen(): React.JSX.Element {
                       }
                     ]}
                   >
-                    <Text style={[styles.muscleChipText, { color: selected ? theme.colors.primary : theme.colors.text }]}>
+                    <Text
+                      style={[styles.muscleChipText, { color: selected ? theme.colors.primary : theme.colors.text }]}
+                    >
                       {option.label}
                     </Text>
                   </Pressable>
@@ -218,7 +247,9 @@ export default function ExerciseFormScreen(): React.JSX.Element {
             />
 
             {saveStatus === 'success' ? (
-              <Text style={[styles.successText, { color: theme.colors.success }]}>Ejercicio guardado correctamente.</Text>
+              <Text style={[styles.successText, { color: theme.colors.success }]}>
+                Ejercicio guardado correctamente.
+              </Text>
             ) : null}
 
             {saveStatus === 'error' && saveError != null ? (
@@ -247,6 +278,22 @@ export default function ExerciseFormScreen(): React.JSX.Element {
               ]}
             >
               <Text style={[styles.cancelText, { color: theme.colors.onPrimary }]}>Cancelar</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void handleDel(exerciseId);
+              }}
+              style={({ pressed }) => [
+                styles.cancelButton,
+                {
+                  backgroundColor: theme.colors.primary,
+                  opacity: pressed ? 0.85 : 1
+                }
+              ]}
+            >
+              <Text style={[styles.cancelText, { color: theme.colors.onPrimary }]}>Eliminar Ejercicio</Text>
             </Pressable>
           </Card>
         </ScrollView>
