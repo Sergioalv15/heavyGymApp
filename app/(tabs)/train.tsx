@@ -1,28 +1,207 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { FlatList, Platform, ScrollView, StyleSheet, View, type ListRenderItem, type ViewStyle } from 'react-native';
 
-import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
-import { createGymRepository, type RoutineSummaryRecord, type WorkoutSessionRecord } from '@/src/db/gymRepository';
+import { getMuscleGroupLabel, MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
+import {
+  createGymRepository,
+  type ExerciseRecord,
+  type RoutineSummaryRecord,
+  type WorkoutSessionRecord
+} from '@/src/db/gymRepository';
+import { useElapsedSeconds } from '@/src/features/session';
 import { useTheme } from '@/src/theme';
-import { formatDateTime } from '@/src/utils/date';
+import {
+  Button,
+  Chip,
+  Divider,
+  EmptyState,
+  ErrorState,
+  ListRow,
+  PressableScale,
+  Screen,
+  SegmentedControl,
+  Skeleton,
+  Surface,
+  Text,
+  TextField,
+  type SegmentOption
+} from '@/src/ui';
+import { formatElapsed, formatTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
 
-type PressState = { pressed: boolean; focused?: boolean };
+type Segment = 'rutinas' | 'ejercicios';
+type LoadStatus = 'loading' | 'success' | 'error';
+type GroupFilter = MuscleGroupValue | 'all';
+
+const SEGMENTS: readonly SegmentOption<Segment>[] = [
+  { value: 'rutinas', label: 'Rutinas' },
+  { value: 'ejercicios', label: 'Ejercicios' }
+];
+
+const resolveSegment = (value: string | string[] | undefined): Segment =>
+  value === 'ejercicios' ? 'ejercicios' : 'rutinas';
+
+/** Case- and accent-insensitive search key. */
+const searchKey = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const keyById = (item: { id: number }): string => String(item.id);
+
+/** Rounds the first/last row so consecutive FlatList rows read as one inset grouped list. */
+const useGroupedRowStyle = () => {
+  const { theme } = useTheme();
+  return useCallback(
+    (index: number, count: number): ViewStyle => ({
+      backgroundColor: theme.colors.surface,
+      borderTopLeftRadius: index === 0 ? theme.radius.group : 0,
+      borderTopRightRadius: index === 0 ? theme.radius.group : 0,
+      borderBottomLeftRadius: index === count - 1 ? theme.radius.group : 0,
+      borderBottomRightRadius: index === count - 1 ? theme.radius.group : 0,
+      overflow: 'hidden'
+    }),
+    [theme]
+  );
+};
+
+const RowSeparator = (): React.JSX.Element => {
+  const { theme } = useTheme();
+  return (
+    <View style={{ backgroundColor: theme.colors.surface }}>
+      <Divider inset={theme.space.md} />
+    </View>
+  );
+};
+
+const ListSkeleton = (): React.JSX.Element => {
+  const { theme } = useTheme();
+  return (
+    <View
+      accessibilityLabel="Cargando"
+      style={{ backgroundColor: theme.colors.surface, borderRadius: theme.radius.group, padding: theme.space.md }}
+    >
+      {[0, 1, 2, 3].map((row) => (
+        <View key={row} style={[styles.skeletonRow, { gap: theme.space.xs, minHeight: theme.size.rowMin }]}>
+          <Skeleton width="60%" height={16} />
+          <Skeleton width="30%" height={12} />
+        </View>
+      ))}
+    </View>
+  );
+};
+
+type RoutineRowProps = {
+  routine: RoutineSummaryRecord;
+  rowStyle: ViewStyle;
+  startDisabled: boolean;
+  starting: boolean;
+  onOpen: (routineId: number) => void;
+  onStart: (routineId: number) => void;
+};
+
+/** Routine row: the body opens the editor, the trailing button starts the session in one tap. */
+const RoutineRow = memo(function RoutineRow({
+  routine,
+  rowStyle,
+  startDisabled,
+  starting,
+  onOpen,
+  onStart
+}: RoutineRowProps): React.JSX.Element {
+  const { theme } = useTheme();
+  const countLabel = `${routine.exerciseCount} ejercicio${routine.exerciseCount === 1 ? '' : 's'}`;
+  const hasNotes = routine.notes != null && routine.notes.trim().length > 0;
+
+  return (
+    <View style={[rowStyle, styles.routineRow, { minHeight: theme.size.rowMin, paddingRight: theme.space.sm }]}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`${routine.name}, ${countLabel}`}
+        accessibilityHint="Abre la rutina"
+        pressedScale={0.99}
+        onPress={() => onOpen(routine.id)}
+        style={[styles.routineBody, { paddingVertical: theme.space.sm, paddingLeft: theme.space.md, gap: 2 }]}
+      >
+        <Text variant="body" numberOfLines={2}>
+          {routine.name}
+        </Text>
+        <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
+          {countLabel}
+        </Text>
+        {hasNotes ? (
+          <Text variant="footnote" tone="tertiary" numberOfLines={2}>
+            {routine.notes}
+          </Text>
+        ) : null}
+      </PressableScale>
+      <Button
+        label="Iniciar"
+        icon="play"
+        size="sm"
+        loading={starting}
+        disabled={startDisabled}
+        accessibilityLabel={starting ? 'Iniciando sesión...' : `Iniciar sesión con ${routine.name}`}
+        onPress={() => onStart(routine.id)}
+      />
+    </View>
+  );
+});
+
+type ResumeSurfaceProps = { session: WorkoutSessionRecord; visible: boolean; onResume: () => void };
+
+const ResumeSurface = ({ session, visible, onResume }: ResumeSurfaceProps): React.JSX.Element => {
+  const { theme } = useTheme();
+  const elapsed = formatElapsed(useElapsedSeconds(session.startedAt, visible));
+
+  return (
+    <Surface shape="large" testID="train-active-session" style={{ gap: theme.space.sm }}>
+      <Text variant="footnote" tone="accent" accessibilityRole="header">
+        Sesión activa
+      </Text>
+      <View style={styles.resumeTitleRow}>
+        <Text variant="title2" numberOfLines={2} style={styles.flex}>
+          {session.routineNameSnapshot ?? 'Sesión en curso'}
+        </Text>
+        <Text variant="title2" tabular accessibilityLabel={`Tiempo transcurrido ${elapsed}`}>
+          {elapsed}
+        </Text>
+      </View>
+      <Text variant="footnote" tone="secondary" tabular>
+        Iniciada a las {formatTime(session.startedAt)}
+      </Text>
+      <Button label="Reanudar sesión" icon="play" size="lg" fullWidth onPress={onResume} />
+      <Text variant="footnote" tone="tertiary">
+        Finalizá esta sesión para poder iniciar otra.
+      </Text>
+    </Surface>
+  );
+};
 
 export default function TrainTabScreen(): React.JSX.Element {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
   const router = useRouter();
   const { theme } = useTheme();
+  const isFocused = useIsFocused();
+  const params = useLocalSearchParams<{ segment?: string | string[] }>();
+  const segment = resolveSegment(params.segment);
+  const groupedRowStyle = useGroupedRowStyle();
 
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [status, setStatus] = useState<LoadStatus>('loading');
   const [routines, setRoutines] = useState<RoutineSummaryRecord[]>([]);
   const [activeSession, setActiveSession] = useState<WorkoutSessionRecord | null>(null);
   const [startingRoutineId, setStartingRoutineId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [exercisesStatus, setExercisesStatus] = useState<LoadStatus>('loading');
+  const [exercises, setExercises] = useState<ExerciseRecord[]>([]);
+  const [query, setQuery] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<GroupFilter>('all');
 
   const loadData = useCallback(async () => {
     try {
@@ -41,195 +220,264 @@ export default function TrainTabScreen(): React.JSX.Element {
     }
   }, [repository]);
 
+  const loadExercises = useCallback(async () => {
+    try {
+      setExercisesStatus('loading');
+      setExercises(await repository.listExercises());
+      setExercisesStatus('success');
+    } catch {
+      setExercisesStatus('error');
+    }
+  }, [repository]);
+
   useFocusEffect(
     useCallback(() => {
       void loadData();
-    }, [loadData])
+      void loadExercises();
+    }, [loadData, loadExercises])
   );
 
-  const handleStartRoutine = async (routineId: number): Promise<void> => {
-    try {
-      setStartingRoutineId(routineId);
-      setActionError(null);
-      const sessionId = await repository.startWorkoutSession({ routineId });
-      router.push(`/train/session/${sessionId}`);
-    } catch (error) {
-      setActionError(toUserMessage(error, 'No pudimos iniciar la sesión. Reintentá en unos segundos.'));
-      await loadData();
-    } finally {
-      setStartingRoutineId(null);
-    }
+  const handleStartRoutine = useCallback(
+    async (routineId: number): Promise<void> => {
+      try {
+        setStartingRoutineId(routineId);
+        setActionError(null);
+        const sessionId = await repository.startWorkoutSession({ routineId });
+        router.push(`/train/session/${sessionId}`);
+      } catch (error) {
+        setActionError(toUserMessage(error, 'No pudimos iniciar la sesión. Reintentá en unos segundos.'));
+        await loadData();
+      } finally {
+        setStartingRoutineId(null);
+      }
+    },
+    [loadData, repository, router]
+  );
+
+  const openRoutine = useCallback((routineId: number) => router.push(`/routines/${routineId}`), [router]);
+  const startRoutine = useCallback((routineId: number) => void handleStartRoutine(routineId), [handleStartRoutine]);
+  const createRoutine = useCallback(() => router.push('/routines/new'), [router]);
+  const createExercise = useCallback(() => router.push('/exercises/new?returnTo=tab'), [router]);
+  const openExercise = useCallback(
+    (exerciseId: number) => router.push(`/exercises/${exerciseId}?returnTo=tab`),
+    [router]
+  );
+
+  const filteredExercises = useMemo(() => {
+    const needle = searchKey(query);
+    return exercises.filter(
+      (exercise) =>
+        (selectedGroup === 'all' || exercise.muscleGroup === selectedGroup) &&
+        (needle.length === 0 || searchKey(exercise.name).includes(needle))
+    );
+  }, [exercises, query, selectedGroup]);
+
+  const startDisabled = activeSession != null || startingRoutineId != null;
+  const routineCount = routines.length;
+  const renderRoutine = useCallback<ListRenderItem<RoutineSummaryRecord>>(
+    ({ item, index }) => (
+      <RoutineRow
+        routine={item}
+        rowStyle={groupedRowStyle(index, routineCount)}
+        startDisabled={startDisabled}
+        starting={startingRoutineId === item.id}
+        onOpen={openRoutine}
+        onStart={startRoutine}
+      />
+    ),
+    [groupedRowStyle, openRoutine, routineCount, startDisabled, startRoutine, startingRoutineId]
+  );
+
+  const exerciseCount = filteredExercises.length;
+  const renderExercise = useCallback<ListRenderItem<ExerciseRecord>>(
+    ({ item, index }) => (
+      <View style={groupedRowStyle(index, exerciseCount)}>
+        <ListRow
+          title={item.name}
+          subtitle={getMuscleGroupLabel(item.muscleGroup)}
+          chevron
+          accessibilityHint="Abre el ejercicio"
+          onPress={() => openExercise(item.id)}
+        />
+      </View>
+    ),
+    [exerciseCount, groupedRowStyle, openExercise]
+  );
+
+  const clearFilters = useCallback(() => {
+    setQuery('');
+    setSelectedGroup('all');
+  }, []);
+
+  const header = (
+    <View style={{ gap: theme.space.md, paddingBottom: theme.space.md }}>
+      <Text variant="largeTitle" accessibilityRole="header">
+        Entrenar
+      </Text>
+      {activeSession != null ? (
+        <ResumeSurface
+          session={activeSession}
+          visible={isFocused}
+          onResume={() => router.push(`/train/session/${activeSession.id}`)}
+        />
+      ) : null}
+      <SegmentedControl
+        options={SEGMENTS}
+        value={segment}
+        onChange={(next) => router.setParams({ segment: next })}
+        accessibilityLabel="Sección de Entrenar"
+        testID="train-segment"
+      />
+      {segment === 'rutinas' && actionError != null ? (
+        <Text variant="callout" tone="danger" accessibilityRole="alert">
+          {actionError}
+        </Text>
+      ) : null}
+      {segment === 'ejercicios' ? (
+        <>
+          <TextField
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar por nombre"
+            accessibilityLabel="Buscar ejercicios"
+            clearable
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={{ marginHorizontal: -theme.space.gutter }}
+            contentContainerStyle={{ gap: theme.space.xs, paddingHorizontal: theme.space.gutter }}
+          >
+            <Chip label="Todos" selected={selectedGroup === 'all'} onPress={() => setSelectedGroup('all')} />
+            {MUSCLE_GROUPS.map((group) => (
+              <Chip
+                key={group.value}
+                label={group.label}
+                selected={selectedGroup === group.value}
+                onPress={() => setSelectedGroup(selectedGroup === group.value ? 'all' : group.value)}
+              />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+    </View>
+  );
+
+  const listProps = {
+    ListHeaderComponent: header,
+    ItemSeparatorComponent: RowSeparator,
+    contentContainerStyle: {
+      paddingHorizontal: theme.space.gutter,
+      paddingTop: theme.space.md,
+      paddingBottom: theme.space.xxl
+    },
+    keyboardShouldPersistTaps: 'handled' as const,
+    keyboardDismissMode: Platform.OS === 'ios' ? ('interactive' as const) : ('on-drag' as const)
   };
 
   return (
-    <Screen testID="train-tab-screen">
-      <View style={styles.spacer} />
-      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
-        Entrenar
-      </Text>
-
-      {status === 'loading' ? (
-        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando rutinas y sesión activa...</Text>
-      ) : null}
-
-      {status === 'error' ? (
-        <EmptyState
-          title="No pudimos cargar Entrenar"
-          description="Reintentá para consultar tus rutinas guardadas y la sesión activa de este dispositivo."
-          actionLabel="Reintentar"
-          onActionPress={() => {
-            void loadData();
-          }}
-        />
-      ) : null}
-
-      {status === 'success' ? (
-        <>
-          {activeSession != null ? (
-            /* The running session as one ink band: the only volt on the screen is its resume fill. */
-            <View
-              style={[
-                styles.activeBand,
-                { backgroundColor: theme.colors.ink, borderRadius: theme.radius.sm, padding: theme.spacing.md }
-              ]}
-            >
-              <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.onInk }]}>
-                Sesión activa detectada
-              </Text>
-              <Text style={[theme.type.body, { color: theme.colors.onInk }]}>Ya tenés una sesión en curso.</Text>
-              <View style={styles.metaRow}>
-                <Text style={[theme.type.label, { color: theme.colors.onInk }]}>Inicio:</Text>
-                <Text style={[theme.type.mono, { color: theme.colors.onInk }]}>
-                  {formatDateTime(activeSession.startedAt)}
-                </Text>
-              </View>
-              <PrimaryButton
-                label="Reanudar sesión"
-                onPress={() => {
-                  router.push(`/train/session/${activeSession.id}`);
-                }}
+    <Screen scroll={false} padded={false} testID="train-tab-screen">
+      {segment === 'rutinas' ? (
+        <FlatList
+          {...listProps}
+          testID="routines-tab-screen"
+          data={status === 'success' ? routines : []}
+          keyExtractor={keyById}
+          renderItem={renderRoutine}
+          extraData={startingRoutineId}
+          ListEmptyComponent={
+            status === 'loading' ? (
+              <ListSkeleton />
+            ) : status === 'error' ? (
+              <ErrorState
+                title="No pudimos cargar Entrenar"
+                description="Reintentá para consultar tus rutinas guardadas y la sesión activa de este dispositivo."
+                onRetry={() => void loadData()}
               />
-              <Text style={[theme.type.label, { color: theme.colors.onInk }]}>
-                Finalizá esta sesión para poder iniciar otra.
-              </Text>
-            </View>
-          ) : null}
-
-          {actionError != null ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{actionError}</Text>
-          ) : null}
-
-          {routines.length === 0 ? (
-            <EmptyState
-              title="No tenés rutinas disponibles"
-              description="Para empezar a entrenar, primero creá al menos una rutina desde la pestaña Rutinas."
-              actionLabel="Ir a rutinas"
-              onActionPress={() => {
-                router.push('/(tabs)/routines');
-              }}
-            />
-          ) : (
-            /* Routines as a ruled start sheet: bar rule opens and closes it, hairlines part the rows. */
-            <View
-              style={{
-                borderTopColor: theme.colors.ruleStrong,
-                borderTopWidth: theme.rules.bar,
-                borderBottomColor: theme.colors.ruleStrong,
-                borderBottomWidth: theme.rules.bar
-              }}
-            >
-              {routines.map((routine, index) => {
-                const disabled = activeSession != null || startingRoutineId != null;
-                const isStarting = startingRoutineId === routine.id;
-                const tone = disabled ? theme.colors.textMuted : theme.colors.text;
-                return (
-                  <View
-                    key={routine.id}
-                    style={[
-                      styles.routineRow,
-                      index > 0 ? { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair } : null
-                    ]}
-                  >
-                    <Text style={[theme.type.mono, styles.rowIndex, { color: theme.colors.textMuted }]}>
-                      {String(index + 1).padStart(2, '0')}
-                    </Text>
-                    <View style={styles.rowBody}>
-                      <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{routine.name}</Text>
-                      <View style={styles.metaRow}>
-                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Ejercicios:</Text>
-                        <Text style={[theme.type.mono, { color: theme.colors.text }]}>{routine.exerciseCount}</Text>
-                      </View>
-                      {routine.notes != null && routine.notes.trim().length > 0 ? (
-                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{routine.notes}</Text>
-                      ) : null}
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={disabled}
-                        onPress={() => {
-                          void handleStartRoutine(routine.id);
-                        }}
-                        style={({ pressed, focused }: PressState) => [
-                          styles.startButton,
-                          {
-                            borderRadius: theme.radius.sm,
-                            borderWidth: theme.rules.bar,
-                            borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
-                            backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-                          }
-                        ]}
-                      >
-                        <Ionicons name="play" size={16} color={tone} />
-                        <Text style={[theme.type.button, { color: tone }]}>
-                          {isStarting ? 'Iniciando sesión...' : 'Iniciar sesión'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-        </>
-      ) : null}
+            ) : (
+              <EmptyState
+                icon="list-outline"
+                title="Todavía no tenés rutinas"
+                description="Creá tu primera rutina para organizar el orden de ejercicios que querés repetir."
+                actionLabel="Crear rutina"
+                onAction={createRoutine}
+              />
+            )
+          }
+          ListFooterComponent={
+            status === 'success' && routineCount > 0 ? (
+              <Button
+                label="Nueva rutina"
+                icon="add"
+                variant="secondary"
+                fullWidth
+                onPress={createRoutine}
+                style={{ marginTop: theme.space.lg }}
+              />
+            ) : null
+          }
+        />
+      ) : (
+        <FlatList
+          {...listProps}
+          testID="exercises-tab-screen"
+          data={exercisesStatus === 'success' ? filteredExercises : []}
+          keyExtractor={keyById}
+          renderItem={renderExercise}
+          ListEmptyComponent={
+            exercisesStatus === 'loading' ? (
+              <ListSkeleton />
+            ) : exercisesStatus === 'error' ? (
+              <ErrorState
+                title="No pudimos cargar la biblioteca"
+                description="Reintentá para volver a consultar tus ejercicios guardados en el dispositivo."
+                onRetry={() => void loadExercises()}
+              />
+            ) : exercises.length === 0 ? (
+              <EmptyState
+                icon="barbell-outline"
+                title="Tu biblioteca está vacía"
+                description="Creá tu primer ejercicio para poder usarlo después en tus rutinas y sesiones."
+                actionLabel="Crear ejercicio"
+                onAction={createExercise}
+              />
+            ) : (
+              <EmptyState
+                icon="search-outline"
+                title="Sin resultados"
+                description="Probá con otro nombre o grupo muscular."
+                actionLabel="Limpiar filtros"
+                onAction={clearFilters}
+              />
+            )
+          }
+          ListFooterComponent={
+            exercisesStatus === 'success' && exercises.length > 0 ? (
+              <View style={{ gap: theme.space.xs, marginTop: theme.space.lg }}>
+                <Button label="Crear ejercicio" icon="add" variant="secondary" fullWidth onPress={createExercise} />
+                <Button
+                  label="Abrir biblioteca"
+                  variant="tertiary"
+                  fullWidth
+                  accessibilityHint="Abre el buscador de ejercicios"
+                  onPress={() => router.push('/exercises/browser?returnTo=tab')}
+                />
+              </View>
+            ) : null
+          }
+        />
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  spacer: {
-    height: 16
-  },
-  activeBand: {
-    gap: 12
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    flexWrap: 'wrap',
-    gap: 6
-  },
-  routineRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 6
-  },
-  rowIndex: {
-    minWidth: 24,
-    paddingTop: 2
-  },
-  rowBody: {
-    flex: 1,
-    gap: 6
-  },
-  startButton: {
-    minHeight: 44,
-    marginTop: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16
-  }
+  flex: { flex: 1 },
+  skeletonRow: { justifyContent: 'center' },
+  routineRow: { flexDirection: 'row', alignItems: 'center' },
+  routineBody: { flex: 1, justifyContent: 'center' },
+  resumeTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 }
 });

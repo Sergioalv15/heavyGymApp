@@ -29,7 +29,7 @@ Branch `feat/premium-redesign`, based on `feat/hallmark-redesign` (36c5ea6) + 6c
 - T0 — S4 — Baseline: release APK of 6c923cc on emulator, cold start + gfxinfo on tab switches and list scroll — commit: n/a (L4)
 - T1 — S2, S6 — Critical/high bug fixes from the audit: routine screen crash (stray `\` text nodes, undefined `exerciseId` block), cross-platform confirm helper (native Alert / web window.confirm) for routine/exercise/set delete and finish workout, PRAGMA foreign_keys every launch + orphan cleanup, Health Connect check-vs-request, iOS pedometer permission, exercise delete status — commit: (fix: critical audit bugs)
 - T2 — S1, S5, S6 — Design system: tokens (colour semantic dark/light, spacing 4pt, type scale on system font, radius, elevation, motion durations/easings, haptics map), primitives (Screen, Surface, ListRow, Button variants, IconButton, TextField, NumericField, SegmentedControl, Chip, BottomSheet, Skeleton, EmptyState/ErrorState, Toast/undo, PressableScale), reduced-motion hook — commit: (feat(ui): premium design system)
-- T3 — S3, S5 — Navigation: new tab structure, active-session mini-bar, stack transitions, header system, settings entry — commit: _pending_
+- T3 — S3, S5 — Navigation: new tab structure, active-session mini-bar, stack transitions, header system, settings entry — commit: (feat(nav): training hub)
 - T4 — S5 — Workout flow (core): start from routine, session screen (set rows, numeric inputs, complete-set feedback, add set, finish), Entrenar tab — commit: _pending_
 - T5 — S5 — Routines + exercises: routine list/editor (reorder, add exercises via sheet), exercise library/browser/editor — commit: _pending_
 - T6 — S5 — Home + history + settings: dashboard, history calendar/list/detail, settings — commit: _pending_

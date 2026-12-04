@@ -56,7 +56,8 @@ export const monthKeyFromDate = (date: Date): string => `${date.getFullYear()}-$
 
 export const startOfMonth = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1);
 
-export const addMonths = (date: Date, offset: number): Date => new Date(date.getFullYear(), date.getMonth() + offset, 1);
+export const addMonths = (date: Date, offset: number): Date =>
+  new Date(date.getFullYear(), date.getMonth() + offset, 1);
 
 export const addDays = (date: Date, offset: number): Date => {
   const result = new Date(date);
@@ -80,7 +81,9 @@ export const formatDateLabel = (dateKey: string): string => {
   if (date == null) {
     return 'Fecha inválida';
   }
-  return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+    date
+  );
 };
 
 export const formatDurationMinutes = (minutes: number): string => {
@@ -101,4 +104,28 @@ export const formatDurationMinutes = (minutes: number): string => {
   }
 
   return `${hours} h ${remaining} min`;
+};
+
+/** Whole seconds elapsed from `startIso` to `nowMs`; 0 for an invalid ISO or a future start. */
+export const elapsedSecondsSince = (startIso: string, nowMs: number): number => {
+  const start = new Date(startIso).getTime();
+  if (Number.isNaN(start) || !Number.isFinite(nowMs)) {
+    return 0;
+  }
+  return Math.max(0, Math.floor((nowMs - start) / 1000));
+};
+
+/** Session timer text: `mm:ss` under an hour, `h:mm:ss` from 60 minutes on. Invalid or negative → `00:00`. */
+export const formatElapsed = (totalSeconds: number): string => {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) {
+    return '00:00';
+  }
+  const whole = Math.floor(totalSeconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const seconds = whole % 60;
+  if (hours === 0) {
+    return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
+  }
+  return `${hours}:${twoDigits(minutes)}:${twoDigits(seconds)}`;
 };
