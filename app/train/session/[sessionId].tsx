@@ -1,55 +1,75 @@
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { useSQLiteContext } from 'expo-sqlite';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  View,
+  type FlatList,
+  type ListRenderItem,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent
+} from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
-import { createGymRepository, type WorkoutSessionRecord } from '@/src/db/gymRepository';
+import {
+  createGymRepository,
+  type SessionExerciseRecord,
+  type WorkoutSessionRecord,
+  type WorkoutSetRecord
+} from '@/src/db/gymRepository';
+import {
+  formatFinishSummary,
+  isDraftDirty,
+  isSetCompleted,
+  mergeSessionRecords,
+  parseSetDraft,
+  removeSetAndReindex,
+  replaceSetRecord,
+  SessionExerciseSection,
+  SessionExerciseSkeleton,
+  summarizeSession,
+  useElapsedSeconds,
+  useKeyboardFocus,
+  withSetValues,
+  type SetDraft
+} from '@/src/features/session';
 import { useTheme } from '@/src/theme';
+import {
+  Button,
+  easing,
+  EmptyState,
+  ErrorState,
+  Screen,
+  Skeleton,
+  Text,
+  triggerHaptic,
+  useReducedMotion,
+  useToast
+} from '@/src/ui';
 import { confirmAsync } from '@/src/utils/confirm';
-import { formatDateTime } from '@/src/utils/date';
+import { elapsedSecondsSince, formatDateTime, formatElapsed } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
 
-type PressState = { pressed: boolean; focused?: boolean };
+/** Toasts sit above the finish bar. */
+const TOAST_OFFSET = 80;
 
-type SetDraft = {
-  weight: string;
-  reps: string;
-  rir: string;
+const findSet = (session: WorkoutSessionRecord | null, setId: number): WorkoutSetRecord | null => {
+  if (session == null) return null;
+  for (const exercise of session.exercises) {
+    const found = exercise.sets.find((set) => set.id === setId);
+    if (found != null) return found;
+  }
+  return null;
 };
 
-const normalizeNumberInput = (value: string): string => value.replace(',', '.').trim();
-
-const parseOptionalDecimal = (value: string): number | null | 'invalid' => {
-  const normalized = normalizeNumberInput(value);
-  if (normalized.length === 0) {
-    return null;
-  }
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) {
-    return 'invalid';
-  }
-  return parsed;
-};
-
-const parseOptionalInteger = (value: string): number | null | 'invalid' => {
-  const normalized = normalizeNumberInput(value);
-  if (normalized.length === 0) {
-    return null;
-  }
-  const parsed = Number(normalized);
-  if (!Number.isInteger(parsed)) {
-    return 'invalid';
-  }
-  return parsed;
-};
-
-const formatMetric = (value: number | null, suffix: string): string => {
-  if (value == null) {
-    return `- ${suffix}`;
-  }
-  return `${value} ${suffix}`;
+/** A fresh ISO stamp guaranteed to differ from `createdAt`, so the optimistic record reads as completed. */
+const optimisticStamp = (createdAt: string): string => {
+  const now = new Date().toISOString();
+  return now === createdAt ? new Date(Date.now() + 1).toISOString() : now;
 };
 
 export default function SessionDetailScreen(): React.JSX.Element {
@@ -57,7 +77,11 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const repository = useMemo(() => createGymRepository(db), [db]);
   const router = useRouter();
   const navigation = useNavigation();
+  const toast = useToast();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const reducedMotion = useReducedMotion();
   const params = useLocalSearchParams<{ sessionId?: string }>();
 
   const sessionId = Number(params.sessionId);
@@ -66,9 +90,46 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [session, setSession] = useState<WorkoutSessionRecord | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [actionStatus, setActionStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [draftsBySetId, setDraftsBySetId] = useState<Record<number, SetDraft>>({});
+  const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set());
+  const [addingExerciseId, setAddingExerciseId] = useState<number | null>(null);
+  const [finishing, setFinishing] = useState(false);
+
+  /** Latest session, updated synchronously with every change so stable callbacks can read it. */
+  const sessionRef = useRef<WorkoutSessionRecord | null>(null);
+  /** Uncommitted row text by set id (survives virtualization and optimistic reverts). */
+  const draftsRef = useRef(new Map<number, SetDraft>());
+  /** Optimistic set records whose write is still in flight; reapplied over reloads. */
+  const pendingSetsRef = useRef(new Map<number, WorkoutSetRecord>());
+  const pendingDeletesRef = useRef(new Set<number>());
+  /** Database writes run one at a time (the repository uses exclusive transactions). */
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const listRef = useRef<FlatList<SessionExerciseRecord>>(null);
+  const scrollOffsetRef = useRef(0);
+
+  const applySession = useCallback((update: (current: WorkoutSessionRecord | null) => WorkoutSessionRecord | null) => {
+    const next = update(sessionRef.current);
+    sessionRef.current = next;
+    setSession(next);
+  }, []);
+
+  const serial = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = queueRef.current.then(task, task);
+    queueRef.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  /** Merge a fresh read into the screen, keeping in-flight optimistic changes on top. */
+  const applyLoaded = useCallback(
+    (loaded: WorkoutSessionRecord) => {
+      applySession((current) => {
+        let next = mergeSessionRecords(current, loaded);
+        for (const record of pendingSetsRef.current.values()) next = replaceSetRecord(next, record);
+        for (const setId of pendingDeletesRef.current) next = removeSetAndReindex(next, setId);
+        return next;
+      });
+    },
+    [applySession]
+  );
 
   const loadSession = useCallback(async () => {
     if (!isValidSessionId) {
@@ -86,14 +147,24 @@ export default function SessionDetailScreen(): React.JSX.Element {
         return;
       }
 
-      setSession(loaded);
+      applyLoaded(loaded);
       setStatus('success');
       setErrorMessage(null);
     } catch (error) {
       setStatus('error');
       setErrorMessage(toUserMessage(error, 'No pudimos cargar la sesión. Reintentá nuevamente.'));
     }
-  }, [isValidSessionId, repository, sessionId]);
+  }, [applyLoaded, isValidSessionId, repository, sessionId]);
+
+  /** Background reload after a structural change; failures keep the current screen. */
+  const refreshSilently = useCallback(async () => {
+    try {
+      const loaded = await repository.getWorkoutSessionById(sessionId);
+      if (loaded != null) applyLoaded(loaded);
+    } catch {
+      // The visible state stays; the next action or visit reloads.
+    }
+  }, [applyLoaded, repository, sessionId]);
 
   useEffect(() => {
     void loadSession();
@@ -105,105 +176,121 @@ export default function SessionDetailScreen(): React.JSX.Element {
     navigation.setOptions({ title: routineTitle });
   }, [navigation, routineTitle]);
 
-  const setDraftField = (setId: number, field: keyof SetDraft, value: string): void => {
-    setDraftsBySetId((previous) => {
-      const current = previous[setId] ?? { weight: '', reps: '', rir: '' };
-      return {
-        ...previous,
-        [setId]: {
-          ...current,
-          [field]: value
-        }
+  const showError = useCallback(
+    (message: string) => {
+      toast.show({ message, tone: 'danger', bottomOffset: TOAST_OFFSET });
+    },
+    [toast]
+  );
+
+  const getDraft = useCallback((setId: number) => draftsRef.current.get(setId), []);
+  const handleDraftChange = useCallback((setId: number, draft: SetDraft) => {
+    draftsRef.current.set(setId, draft);
+  }, []);
+
+  /** ✓: validate, show the set as completed at once, persist with updateSet, revert on failure. */
+  const handleCompleteSet = useCallback(
+    async (setId: number, draft: SetDraft): Promise<void> => {
+      const current = sessionRef.current;
+      const target = findSet(current, setId);
+      if (current == null || current.status !== 'active' || target == null) {
+        return;
+      }
+
+      const parsed = parseSetDraft(draft);
+      if (!parsed.ok) {
+        triggerHaptic('warning');
+        showError(parsed.message);
+        return;
+      }
+      if (isSetCompleted(target) && !isDraftDirty(draft, target)) {
+        return;
+      }
+
+      const optimistic: WorkoutSetRecord = {
+        ...target,
+        ...parsed.values,
+        updatedAt: optimisticStamp(target.createdAt)
       };
-    });
-  };
+      draftsRef.current.delete(setId);
+      pendingSetsRef.current.set(setId, optimistic);
+      applySession((s) => (s == null ? s : withSetValues(s, setId, parsed.values, optimistic.updatedAt)));
+      triggerHaptic('success');
+      AccessibilityInfo.announceForAccessibility('Cambios guardados correctamente.');
 
-  const withSavingAction = async (action: () => Promise<void>): Promise<boolean> => {
-    try {
-      setActionStatus('saving');
-      setActionMessage(null);
-      await action();
-      setActionStatus('success');
-      await loadSession();
-      return true;
-    } catch (error) {
-      setActionStatus('error');
-      setActionMessage(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
-      return false;
-    }
-  };
+      try {
+        await serial(() => repository.updateSet({ setId, ...parsed.values }));
+        if (pendingSetsRef.current.get(setId) === optimistic) pendingSetsRef.current.delete(setId);
+      } catch (error) {
+        if (pendingSetsRef.current.get(setId) === optimistic) pendingSetsRef.current.delete(setId);
+        draftsRef.current.set(setId, draft);
+        applySession((s) =>
+          s == null || findSet(s, setId)?.updatedAt !== optimistic.updatedAt ? s : replaceSetRecord(s, target)
+        );
+        showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
+      }
+    },
+    [applySession, repository, serial, showError]
+  );
 
-  const handleAddSet = async (sessionExerciseId: number): Promise<void> => {
-    await withSavingAction(async () => {
-      await repository.addSetToSessionExercise({ sessionExerciseId });
-    });
-  };
-
-  const handleSaveSet = async (setId: number): Promise<void> => {
-    if (session == null) {
-      return;
-    }
-
-    const targetSet = session.exercises.flatMap((exercise) => exercise.sets).find((item) => item.id === setId);
-    if (targetSet == null) {
-      return;
-    }
-
-    const draft = draftsBySetId[setId] ?? {
-      weight: targetSet.weight?.toString() ?? '',
-      reps: targetSet.reps?.toString() ?? '',
-      rir: targetSet.rir?.toString() ?? ''
-    };
-
-    const weight = parseOptionalDecimal(draft.weight);
-    if (weight === 'invalid') {
-      setActionStatus('error');
-      setActionMessage('El peso debe ser un número válido.');
-      return;
-    }
-
-    const reps = parseOptionalInteger(draft.reps);
-    if (reps === 'invalid') {
-      setActionStatus('error');
-      setActionMessage('Las repeticiones deben ser un número entero.');
-      return;
-    }
-
-    const rir = parseOptionalDecimal(draft.rir);
-    if (rir === 'invalid') {
-      setActionStatus('error');
-      setActionMessage('El RIR debe ser un número válido.');
-      return;
-    }
-
-    await withSavingAction(async () => {
-      await repository.updateSet({
-        setId,
-        weight,
-        reps,
-        rir
+  const handleDeleteSet = useCallback(
+    async (setId: number): Promise<void> => {
+      const confirmed = await confirmAsync({
+        title: 'Eliminar serie',
+        message: '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.',
+        confirmLabel: 'Eliminar',
+        cancelLabel: 'Cancelar',
+        destructive: true
       });
-    });
-  };
+      if (!confirmed) {
+        return;
+      }
+      const snapshot = sessionRef.current?.exercises.find((exercise) => exercise.sets.some((set) => set.id === setId));
+      if (snapshot == null) {
+        return;
+      }
 
-  const handleDeleteSet = async (setId: number): Promise<void> => {
-    const confirmed = await confirmAsync({
-      title: 'Eliminar serie',
-      message: '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.',
-      confirmLabel: 'Eliminar',
-      cancelLabel: 'Cancelar',
-      destructive: true
-    });
-    if (!confirmed) {
-      return;
-    }
-    await withSavingAction(async () => {
-      await repository.deleteSet(setId);
-    });
-  };
+      triggerHaptic('warning');
+      pendingDeletesRef.current.add(setId);
+      applySession((s) => (s == null ? s : removeSetAndReindex(s, setId)));
 
-  const handleFinishSession = async (): Promise<void> => {
-    if (session == null) {
+      try {
+        await serial(() => repository.deleteSet(setId));
+        pendingDeletesRef.current.delete(setId);
+        draftsRef.current.delete(setId);
+      } catch (error) {
+        pendingDeletesRef.current.delete(setId);
+        applySession((s) =>
+          s == null
+            ? s
+            : { ...s, exercises: s.exercises.map((exercise) => (exercise.id === snapshot.id ? snapshot : exercise)) }
+        );
+        showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
+        void refreshSilently();
+      }
+    },
+    [applySession, refreshSilently, repository, serial, showError]
+  );
+
+  const handleAddSet = useCallback(
+    async (sessionExerciseId: number): Promise<void> => {
+      setAddingExerciseId(sessionExerciseId);
+      try {
+        // The repository prefills the new set from the exercise's last set.
+        await serial(() => repository.addSetToSessionExercise({ sessionExerciseId }));
+        await refreshSilently();
+      } catch (error) {
+        showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
+      } finally {
+        setAddingExerciseId(null);
+      }
+    },
+    [refreshSilently, repository, serial, showError]
+  );
+
+  const handleFinishSession = useCallback(async (): Promise<void> => {
+    const current = sessionRef.current;
+    if (current == null) {
       return;
     }
 
@@ -217,422 +304,263 @@ export default function SessionDetailScreen(): React.JSX.Element {
       return;
     }
 
-    const ok = await withSavingAction(async () => {
-      await repository.finishWorkoutSession(session.id);
-    });
-
-    if (ok) {
-      router.replace(`/(tabs)/history?openSessionId=${session.id}&openRequest=${Date.now()}`);
+    setFinishing(true);
+    try {
+      // Queued behind any in-flight set write.
+      await serial(() => repository.finishWorkoutSession(current.id));
+      triggerHaptic('success');
+      const summary = summarizeSession(sessionRef.current ?? current);
+      toast.show({ message: formatFinishSummary(summary), tone: 'success' });
+      router.replace(`/(tabs)/history?openSessionId=${current.id}&openRequest=${Date.now()}`);
+    } catch (error) {
+      setFinishing(false);
+      showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
     }
-  };
+  }, [repository, router, serial, showError, toast]);
 
-  const isLocked = session == null || session.status !== 'active' || actionStatus === 'saving';
+  const handleToggle = useCallback((exerciseId: number) => {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(exerciseId)) next.delete(exerciseId);
+      else next.add(exerciseId);
+      return next;
+    });
+  }, []);
 
-  return (
-    <Screen testID="session-detail-screen">
-      {status === 'loading' ? (
-        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando sesión activa...</Text>
-      ) : null}
+  const onComplete = useCallback(
+    (setId: number, draft: SetDraft) => void handleCompleteSet(setId, draft),
+    [handleCompleteSet]
+  );
+  const onDelete = useCallback((setId: number) => void handleDeleteSet(setId), [handleDeleteSet]);
+  const onAddSet = useCallback((exerciseId: number) => void handleAddSet(exerciseId), [handleAddSet]);
 
-      {status === 'error' ? (
-        <EmptyState
+  const scrollBy = useCallback(
+    (dy: number) => {
+      listRef.current?.scrollToOffset({ offset: scrollOffsetRef.current + dy, animated: !reducedMotion });
+    },
+    [reducedMotion]
+  );
+  const { keyboardVisible, ensureFocusedVisible } = useKeyboardFocus(scrollBy);
+  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+  }, []);
+
+  const readOnly = session == null || session.status !== 'active' || finishing;
+
+  const renderItem: ListRenderItem<SessionExerciseRecord> = useCallback(
+    ({ item }) => (
+      <SessionExerciseSection
+        exercise={item}
+        readOnly={readOnly}
+        collapsed={collapsed.has(item.id)}
+        adding={addingExerciseId === item.id}
+        onToggle={handleToggle}
+        onAddSet={onAddSet}
+        getDraft={getDraft}
+        onDraftChange={handleDraftChange}
+        onComplete={onComplete}
+        onDelete={onDelete}
+        onFieldFocus={ensureFocusedVisible}
+      />
+    ),
+    [
+      addingExerciseId,
+      collapsed,
+      ensureFocusedVisible,
+      getDraft,
+      handleDraftChange,
+      handleToggle,
+      onAddSet,
+      onComplete,
+      onDelete,
+      readOnly
+    ]
+  );
+
+  const summary = useMemo(() => (session == null ? null : summarizeSession(session)), [session]);
+  const showFinishBar = session != null && session.status === 'active' && !keyboardVisible;
+  const keyboardOffset = Platform.OS === 'ios' ? headerHeight : 0;
+
+  if (status === 'error') {
+    return (
+      <Screen testID="session-detail-screen">
+        <ErrorState
           title="No pudimos abrir esta sesión"
           description={errorMessage ?? 'Volvé a Entrenar e intentá reanudar la sesión desde allí.'}
-          actionLabel="Volver a Entrenar"
-          onActionPress={() => {
+          onRetry={isValidSessionId ? () => void loadSession() : undefined}
+        />
+        <Button
+          label="Volver a Entrenar"
+          variant="tertiary"
+          onPress={() => {
             router.replace('/(tabs)/train');
           }}
         />
-      ) : null}
+      </Screen>
+    );
+  }
 
-      {status === 'success' && session != null ? (
-        <View style={styles.contentContainer}>
-          <Text accessibilityRole="header" style={[theme.type.display, styles.heading, { color: theme.colors.text }]}>
-            {session.routineNameSnapshot ?? 'Sesión sin rutina'}
-          </Text>
+  if (session == null) {
+    return (
+      <Screen testID="session-detail-screen" scroll={false} padded={false}>
+        <View accessible accessibilityLabel="Cargando sesión activa..." style={styles.fill}>
+          <SessionHeaderSkeleton />
+          <SessionExerciseSkeleton />
+          <SessionExerciseSkeleton />
+        </View>
+      </Screen>
+    );
+  }
 
-          {/* Session facts as a ruled ledger: label left, value right. */}
+  return (
+    <Screen testID="session-detail-screen" scroll={false} padded={false} keyboardVerticalOffset={keyboardOffset}>
+      <Animated.FlatList
+        ref={listRef}
+        data={session.exercises}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={renderItem}
+        extraData={renderItem}
+        {...(reducedMotion ? {} : { itemLayoutAnimation: LinearTransition.duration(200).easing(easing.standard) })}
+        ListHeaderComponent={<SessionHeader session={session} />}
+        ListEmptyComponent={
+          <EmptyState
+            icon="barbell-outline"
+            title="Esta sesión no tiene ejercicios"
+            description={
+              session.status === 'active'
+                ? 'No hay series para registrar. Podés finalizarla cuando quieras.'
+                : 'No se registraron ejercicios en esta sesión.'
+            }
+          />
+        }
+        contentContainerStyle={{ paddingBottom: showFinishBar ? theme.space.md : insets.bottom + theme.space.xxl }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        onScroll={handleScroll}
+        scrollEventThrottle={32}
+        initialNumToRender={4}
+        windowSize={7}
+        removeClippedSubviews={false}
+      />
+
+      {showFinishBar ? (
+        <View
+          style={[
+            styles.finishBar,
+            {
+              gap: theme.space.md,
+              paddingHorizontal: theme.space.gutter,
+              paddingTop: theme.space.xs,
+              paddingBottom: insets.bottom + theme.space.xs,
+              backgroundColor: theme.colors.background,
+              borderTopColor: theme.colors.separator
+            }
+          ]}
+        >
           <View
-            style={{
-              borderTopColor: theme.colors.ruleStrong,
-              borderTopWidth: theme.rules.bar,
-              borderBottomColor: theme.colors.ruleStrong,
-              borderBottomWidth: theme.rules.bar
-            }}
+            accessible
+            accessibilityLabel={`${summary?.completedSets ?? 0} de ${summary?.totalSets ?? 0} series completadas`}
           >
-            <View style={styles.factRow}>
-              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Estado:</Text>
-              <View style={styles.factValue}>
-                {session.status === 'active' ? (
-                  <View
-                    style={[
-                      styles.liveMarker,
-                      { backgroundColor: theme.colors.primary, borderColor: theme.colors.onPrimary }
-                    ]}
-                  />
-                ) : null}
-                <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>
-                  {session.status === 'active' ? 'Activa' : 'Completada'}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.factRow, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}>
-              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Inicio:</Text>
-              <Text style={[theme.type.mono, { color: theme.colors.text }]}>{formatDateTime(session.startedAt)}</Text>
-            </View>
-            <View style={[styles.factRow, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}>
-              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Fin:</Text>
-              {session.completedAt != null ? (
-                <Text style={[theme.type.mono, { color: theme.colors.text }]}>
-                  {formatDateTime(session.completedAt)}
-                </Text>
-              ) : (
-                <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>En curso</Text>
-              )}
-            </View>
-          </View>
-
-          {actionStatus === 'error' && actionMessage != null ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{actionMessage}</Text>
-          ) : null}
-
-          {actionStatus === 'success' ? (
-            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>
-              Cambios guardados correctamente.
+            <Text variant="caption" tone="secondary">
+              Series
             </Text>
-          ) : null}
-
-          {session.exercises.map((exercise, exerciseIndex) => {
-            /* The set being logged: first set without reps while the session runs. */
-            const currentSetId =
-              session.status === 'active' ? (exercise.sets.find((item) => item.reps == null)?.id ?? null) : null;
-
-            return (
-              <View key={exercise.id} style={styles.exerciseSection}>
-                <View style={styles.exerciseHeader}>
-                  <Text style={[theme.type.mono, styles.exerciseIndex, { color: theme.colors.textMuted }]}>
-                    {String(exerciseIndex + 1).padStart(2, '0')}
-                  </Text>
-                  <Text
-                    accessibilityRole="header"
-                    style={[theme.type.title, styles.exerciseName, { color: theme.colors.text }]}
-                  >
-                    {exercise.exerciseNameSnapshot}
-                  </Text>
-                </View>
-
-                {exercise.sets.length === 0 ? (
-                  <Text
-                    style={[
-                      theme.type.body,
-                      styles.emptySets,
-                      {
-                        color: theme.colors.textMuted,
-                        borderTopColor: theme.colors.ruleStrong,
-                        borderTopWidth: theme.rules.bar,
-                        borderBottomColor: theme.colors.ruleStrong,
-                        borderBottomWidth: theme.rules.bar
-                      }
-                    ]}
-                  >
-                    Todavía no agregaste series para este ejercicio.
-                  </Text>
-                ) : (
-                  /* The set log as a results sheet: bar rule opens and closes it, hairlines part the sets. */
-                  <View
-                    style={{
-                      borderTopColor: theme.colors.ruleStrong,
-                      borderTopWidth: theme.rules.bar,
-                      borderBottomColor: theme.colors.ruleStrong,
-                      borderBottomWidth: theme.rules.bar
-                    }}
-                  >
-                    {exercise.sets.map((setRecord, setPosition) => {
-                      const setDraft = draftsBySetId[setRecord.id] ?? {
-                        weight: setRecord.weight?.toString() ?? '',
-                        reps: setRecord.reps?.toString() ?? '',
-                        rir: setRecord.rir?.toString() ?? ''
-                      };
-                      const isCurrent = setRecord.id === currentSetId;
-
-                      return (
-                        <View
-                          key={setRecord.id}
-                          style={[
-                            styles.setRow,
-                            {
-                              backgroundColor: isCurrent ? theme.colors.surfaceMuted : 'transparent',
-                              borderRadius: theme.radius.sm
-                            },
-                            setPosition > 0
-                              ? { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }
-                              : null
-                          ]}
-                        >
-                          <View style={styles.setHeader}>
-                            {isCurrent ? (
-                              <View style={[styles.currentMarker, { backgroundColor: theme.colors.primary }]} />
-                            ) : null}
-                            <Text style={[theme.type.label, { color: theme.colors.text }]}>Serie</Text>
-                            <Text style={[theme.type.mono, { color: theme.colors.text }]}>{setRecord.setIndex}</Text>
-                            <Text style={[theme.type.mono, styles.setPreview, { color: theme.colors.textMuted }]}>
-                              {formatMetric(setRecord.weight, 'kg')} · {formatMetric(setRecord.reps, 'reps')} ·{' '}
-                              {formatMetric(setRecord.rir, 'RIR')}
-                            </Text>
-                          </View>
-
-                          <View style={styles.rowInputs}>
-                            <MetricInput
-                              label="Peso"
-                              value={setDraft.weight}
-                              placeholder="kg"
-                              onChangeText={(value) => {
-                                setDraftField(setRecord.id, 'weight', value);
-                              }}
-                            />
-                            <MetricInput
-                              label="Reps"
-                              value={setDraft.reps}
-                              placeholder="reps"
-                              onChangeText={(value) => {
-                                setDraftField(setRecord.id, 'reps', value);
-                              }}
-                            />
-                            <MetricInput
-                              label="RIR"
-                              value={setDraft.rir}
-                              placeholder="RIR"
-                              onChangeText={(value) => {
-                                setDraftField(setRecord.id, 'rir', value);
-                              }}
-                            />
-                          </View>
-
-                          <View style={styles.inlineActions}>
-                            <SheetButton
-                              label="Guardar"
-                              disabled={isLocked}
-                              onPress={() => {
-                                void handleSaveSet(setRecord.id);
-                              }}
-                            />
-                            <SheetButton
-                              label="Eliminar"
-                              danger
-                              disabled={isLocked}
-                              onPress={() => {
-                                void handleDeleteSet(setRecord.id);
-                              }}
-                            />
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
-
-                <SheetButton
-                  label="Añadir serie"
-                  icon="add"
-                  disabled={isLocked}
-                  onPress={() => {
-                    void handleAddSet(exercise.id);
-                  }}
-                />
-              </View>
-            );
-          })}
-
-          <View
-            style={[styles.finishSection, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}
-          >
-            <PrimaryButton
-              label={actionStatus === 'saving' ? 'Finalizando sesión...' : 'Finalizar entrenamiento'}
-              disabled={session.status !== 'active' || actionStatus === 'saving'}
-              onPress={() => {
-                void handleFinishSession();
-              }}
-            />
+            <Text variant="headline" tabular>
+              {summary?.completedSets ?? 0}/{summary?.totalSets ?? 0}
+            </Text>
           </View>
+          <Button
+            label={finishing ? 'Finalizando sesión...' : 'Finalizar entrenamiento'}
+            haptic={null}
+            loading={finishing}
+            disabled={finishing}
+            onPress={() => {
+              void handleFinishSession();
+            }}
+            style={styles.fill}
+          />
         </View>
       ) : null}
     </Screen>
   );
 }
 
-type SheetButtonProps = {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  icon?: React.ComponentProps<typeof Ionicons>['name'];
-};
-
-/** Bordered sheet control: ink for logging actions, danger for removal. Never filled. */
-const SheetButton = ({
-  label,
-  onPress,
-  disabled = false,
-  danger = false,
-  icon
-}: SheetButtonProps): React.JSX.Element => {
+/** Routine name, live (or final) duration and the session facts. Only <ElapsedTimer> ticks. */
+const SessionHeader = memo(function SessionHeader({ session }: { session: WorkoutSessionRecord }): React.JSX.Element {
   const { theme } = useTheme();
-  const tone = disabled ? theme.colors.textMuted : danger ? theme.colors.danger : theme.colors.text;
+  const active = session.status === 'active';
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed, focused }: PressState) => [
-        styles.sheetButton,
-        {
-          borderRadius: theme.radius.sm,
-          borderWidth: theme.rules.hair,
-          borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
-          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-        }
-      ]}
+    <View
+      style={{
+        paddingHorizontal: theme.space.gutter,
+        paddingTop: theme.space.md,
+        paddingBottom: theme.space.lg,
+        gap: theme.space.xxs
+      }}
     >
-      {icon != null ? <Ionicons name={icon} size={18} color={tone} /> : null}
-      <Text style={[theme.type.label, { color: tone }]}>{label}</Text>
-    </Pressable>
+      <Text variant="title1" accessibilityRole="header">
+        {session.routineNameSnapshot ?? 'Sesión sin rutina'}
+      </Text>
+      <View style={[styles.metaRow, { gap: theme.space.xs }]}>
+        {active ? (
+          <ElapsedTimer startedAt={session.startedAt} />
+        ) : (
+          <Text variant="title2" tabular tone="secondary">
+            {formatElapsed(
+              session.completedAt != null
+                ? elapsedSecondsSince(session.startedAt, new Date(session.completedAt).getTime())
+                : 0
+            )}
+          </Text>
+        )}
+        <View
+          style={[styles.statusDot, { backgroundColor: active ? theme.colors.accent : theme.colors.textTertiary }]}
+        />
+        <Text variant="subhead" tone="secondary">
+          {active ? 'Activa' : 'Completada'}
+        </Text>
+      </View>
+      <Text variant="footnote" tone="secondary" tabular>
+        Inicio: {formatDateTime(session.startedAt)}
+        {session.completedAt != null ? ` · Fin: ${formatDateTime(session.completedAt)}` : ''}
+      </Text>
+    </View>
   );
-};
+});
 
-type MetricInputProps = {
-  label: string;
-  value: string;
-  placeholder: string;
-  onChangeText: (value: string) => void;
-};
-
-const MetricInput = ({ label, value, placeholder, onChangeText }: MetricInputProps): React.JSX.Element => {
-  const { theme } = useTheme();
-  const [isFocused, setIsFocused] = useState(false);
-
+/** The only component that re-renders every second; pauses when the screen loses focus or the app backgrounds. */
+const ElapsedTimer = memo(function ElapsedTimer({ startedAt }: { startedAt: string }): React.JSX.Element {
+  const focused = useIsFocused();
+  const elapsed = formatElapsed(useElapsedSeconds(startedAt, focused));
   return (
-    <View style={styles.metricInputContainer}>
-      <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        keyboardType="default"
-        value={value}
-        placeholder={placeholder}
-        placeholderTextColor={theme.colors.textMuted}
-        onChangeText={onChangeText}
-        onFocus={() => {
-          setIsFocused(true);
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-        }}
-        style={[
-          styles.metricInput,
-          theme.type.mono,
-          {
-            color: theme.colors.text,
-            backgroundColor: theme.colors.surface,
-            borderColor: isFocused ? theme.colors.focus : theme.colors.border,
-            borderWidth: theme.rules.hair,
-            borderRadius: theme.radius.sm
-          }
-        ]}
-      />
+    <Text variant="title2" tabular tone="accent" accessibilityLabel={`Tiempo transcurrido ${elapsed}`}>
+      {elapsed}
+    </Text>
+  );
+});
+
+/** Same geometry as SessionHeader. */
+const SessionHeaderSkeleton = (): React.JSX.Element => {
+  const { theme } = useTheme();
+  return (
+    <View
+      style={{
+        paddingHorizontal: theme.space.gutter,
+        paddingTop: theme.space.md,
+        paddingBottom: theme.space.lg,
+        gap: theme.space.xxs
+      }}
+    >
+      <Skeleton width="60%" height={30} />
+      <Skeleton width={140} height={26} />
+      <Skeleton width="45%" height={18} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  contentContainer: {
-    paddingBottom: 24,
-    gap: 16
-  },
-  heading: {
-    paddingTop: 8
-  },
-  factRow: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 6
-  },
-  factValue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8
-  },
-  liveMarker: {
-    width: 10,
-    height: 10,
-    borderWidth: 1
-  },
-  exerciseSection: {
-    gap: 10
-  },
-  exerciseHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 10
-  },
-  exerciseIndex: {
-    minWidth: 24
-  },
-  exerciseName: {
-    flex: 1
-  },
-  emptySets: {
-    paddingVertical: 12,
-    paddingHorizontal: 6
-  },
-  setRow: {
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    gap: 10
-  },
-  setHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    flexWrap: 'wrap',
-    gap: 6
-  },
-  currentMarker: {
-    width: 4,
-    height: 16,
-    alignSelf: 'center'
-  },
-  setPreview: {
-    marginLeft: 'auto'
-  },
-  rowInputs: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  metricInputContainer: {
-    flex: 1,
-    gap: 4
-  },
-  metricInput: {
-    minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8
-  },
-  inlineActions: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  sheetButton: {
-    flex: 1,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12
-  },
-  finishSection: {
-    paddingTop: 16
-  }
+  fill: { flex: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center' },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  finishBar: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth }
 });
