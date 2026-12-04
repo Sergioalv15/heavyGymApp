@@ -7,11 +7,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "heavy",
-    "platforms": [
-      "ios",
-      "android",
-      "web"
-    ],
+    "platforms": ["ios", "android", "web"],
     "plugins": [
       "expo-router",
       "@sentry/react-native",
@@ -22,9 +18,7 @@
     "experiments": {
       "typedRoutes": true
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "bundleIdentifier": "com.heavy.app",
       "buildNumber": "1",

@@ -51,18 +51,9 @@ const RootNavigator = (): React.JSX.Element => {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="routines/[routineId]"
-        options={{ title: 'Crea tu rutina' }}
-      />
-      <Stack.Screen
-        name="exercises/[exerciseId]"
-        options={{ title: 'Crear ejercicio' }}
-      />
-      <Stack.Screen
-        name="exercises/browser"
-        options={{ title: 'Buscar ejercicios' }}
-      />
+      <Stack.Screen name="routines/[routineId]" options={{ title: 'Crea tu rutina' }} />
+      <Stack.Screen name="exercises/[exerciseId]" options={{ title: 'Crear ejercicio' }} />
+      <Stack.Screen name="exercises/browser" options={{ title: 'Buscar ejercicios' }} />
     </Stack>
   );
 };

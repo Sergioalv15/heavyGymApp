@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Screen, SectionTitle } from '@/src/components/AppUi';
+import { PrimaryButton, Screen } from '@/src/components/AppUi';
 import { useTheme } from '@/src/theme';
 import { getStepsPermissionStatus, requestStepsPermission, type StepsPermissionStatus } from '@/src/utils/dailySteps';
 
@@ -12,12 +12,14 @@ export default function SettingsScreen(): React.JSX.Element {
   const router = useRouter();
 
   const [permStatus, setPermStatus] = useState<StepsPermissionStatus>({
-    isAvailable: false, isGranted: false, isLoading: true
+    isAvailable: false,
+    isGranted: false,
+    isLoading: true
   });
   const [isRequesting, setIsRequesting] = useState(false);
 
   const loadStatus = useCallback(async () => {
-    setPermStatus(prev => ({ ...prev, isLoading: true }));
+    setPermStatus((prev) => ({ ...prev, isLoading: true }));
     const status = await getStepsPermissionStatus();
     setPermStatus(status);
   }, []);
@@ -30,7 +32,7 @@ export default function SettingsScreen(): React.JSX.Element {
     setIsRequesting(true);
     try {
       const granted = await requestStepsPermission();
-      setPermStatus(prev => ({ ...prev, isGranted: granted }));
+      setPermStatus((prev) => ({ ...prev, isGranted: granted }));
     } finally {
       setIsRequesting(false);
     }
@@ -57,52 +59,53 @@ export default function SettingsScreen(): React.JSX.Element {
           accessibilityRole="button"
           accessibilityLabel="Volver"
           onPress={() => router.back()}
-          style={({ pressed }) => [
+          style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
             styles.backButton,
-            { opacity: pressed ? 0.6 : 1 },
+            {
+              borderRadius: theme.radius.sm,
+              borderWidth: theme.rules.bar,
+              borderColor: focused === true ? theme.colors.focus : 'transparent',
+              backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+            }
           ]}
         >
-          <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
-          <Text style={[styles.backText, { color: theme.colors.text }]}>Inicio</Text>
+          <Ionicons name="chevron-back" size={22} color={theme.colors.text} />
+          <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>Inicio</Text>
         </Pressable>
       </View>
-      <Text style={[styles.title, { color: theme.colors.text }]}>Ajustes</Text>
+      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+        Ajustes
+      </Text>
 
-      <View style={styles.section}>
-        <SectionTitle>Actividad y pasos</SectionTitle>
-        <View style={[styles.statusRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+      <View
+        style={[
+          styles.section,
+          { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar, paddingTop: theme.spacing.sm }
+        ]}
+      >
+        <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.text }]}>
+          Actividad y pasos
+        </Text>
+        <View style={[styles.statusRow, { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }]}>
           <View style={styles.statusInfo}>
-            <Text style={[styles.statusLabel, { color: theme.colors.text }]}>Pasos diarios</Text>
-            <Text style={[styles.statusValue, { color: theme.colors.textMuted }]}>
-              {permissionLabel}
-            </Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>Pasos diarios</Text>
+            <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{permissionLabel}</Text>
           </View>
-          {permStatus.isGranted ? (
-            <Ionicons name="checkmark-circle" size={24} color={theme.colors.primary} />
-          ) : null}
+          {permStatus.isGranted ? <Ionicons name="checkmark-circle" size={24} color={theme.colors.accentDeep} /> : null}
         </View>
 
         {showRequestButton ? (
-          <Pressable
-            accessibilityRole="button"
+          <PrimaryButton
+            label={isRequesting ? 'Solicitando…' : 'Conceder permiso de pasos'}
             disabled={isRequesting}
-            onPress={handleRequest}
-            style={({ pressed }) => [
-              styles.actionButton,
-              {
-                backgroundColor: theme.colors.primary,
-                opacity: pressed || isRequesting ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.actionButtonText, { color: theme.colors.onPrimary }]}>
-              {isRequesting ? 'Solicitando…' : 'Conceder permiso de pasos'}
-            </Text>
-          </Pressable>
+            onPress={() => {
+              void handleRequest();
+            }}
+          />
         ) : null}
 
         {!permStatus.isAvailable && Platform.OS === 'android' ? (
-          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
+          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
             Instalá Health Connect desde Google Play y vinculá Samsung Health para ver tus pasos.
           </Text>
         ) : null}
@@ -114,60 +117,29 @@ export default function SettingsScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 24,
+    alignItems: 'center'
   },
   backButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  backText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    marginBottom: 24,
+    paddingLeft: 4,
+    paddingRight: 12
   },
   section: {
-    gap: 8,
+    gap: 12
   },
   statusRow: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
+    gap: 12,
+    paddingVertical: 10
   },
   statusInfo: {
     flex: 1,
-    gap: 2,
-  },
-  statusLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  statusValue: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  actionButton: {
-    minHeight: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  actionButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  hint: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '500',
-  },
+    gap: 2
+  }
 });

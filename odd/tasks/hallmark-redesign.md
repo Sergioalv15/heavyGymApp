@@ -16,8 +16,8 @@ Branch `feat/hallmark-redesign`, based on `wip/pre-hallmark` (bbdc034). Theme de
 
 ## Tasks
 
-- T1 — S1-S3, S5-S8 — System: fonts (expo-font + Google fonts), theme tokens light/dark, AppUi primitives, tab bar + stack chrome, ThemeToggle, ErrorBoundary — inline — commit: _pending_
-- T2 — S1, S5-S7 — Screens: Inicio `app/(tabs)/index.tsx`, Ajustes `app/settings.tsx` — commit: _pending_
+- T1 — S1-S3, S5-S8 — System: fonts (expo-font + Google fonts), theme tokens light/dark, AppUi primitives, tab bar + stack chrome, ThemeToggle, ErrorBoundary — inline — commit: 2fd732d
+- T2 — S1, S5-S7 — Screens: Inicio `app/(tabs)/index.tsx`, Ajustes `app/settings.tsx` — commit: (this commit)
 - T3 — S1, S5-S7 — Screens: Ejercicios `app/(tabs)/exercises/index.tsx`, `app/exercises/browser.tsx`, `app/exercises/[exerciseId].tsx` — commit: _pending_
 - T4 — S1, S5-S7 — Screens: Rutinas `app/(tabs)/routines.tsx`, `app/routines/[routineId].tsx` — commit: _pending_
 - T5 — S1, S5-S7 — Screens: Entrenar `app/(tabs)/train.tsx`, `app/train/session/[sessionId].tsx` — commit: _pending_
@@ -28,4 +28,5 @@ Branch `feat/hallmark-redesign`, based on `wip/pre-hallmark` (bbdc034). Theme de
 
 - L1 — User: "puedes cambiar el diseño de la app con la skill de hallmark?" then "https://github.com/nutlope/hallmark".
 - L2 — Answers: Profundidad "Full"; Tono "Utilitario / técnico"; Marca "Libre"; Árbol git "Empecemos en limpio y me gustaria que me delegaras algun agente para una tarea especifica en cuanto al funcionamiento de una parte de la app"; Limpiar árbol "Commit en una rama WIP"; Tarea agente "Todo".
+- L4 — T1 system tokens live in `src/theme.tsx`: `theme.type.{display,title,figure,body,bodyStrong,label,mono,button}`, `theme.fonts.{display,body,bodyMedium,mono}`, `theme.rules.{hair,bar}`, colors add `ink,onInk,rule,ruleStrong,accentDeep,focus`; `primary` is volt (fill only, text on it is `onPrimary`). Screens T2-T6 go to parallel gentle-ai-worker writers with disjoint surfaces.
 - L3 — Functional audit of the whole app delegated read-only to gentle-ai-explore (task mx8y7a75-2-7f26); separate from this redesign.

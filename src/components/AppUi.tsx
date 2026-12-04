@@ -43,10 +43,7 @@ export const Screen = ({ children, testID }: ScreenProps): React.JSX.Element => 
   const { theme } = useTheme();
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardAvoider}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <KeyboardAvoidingView style={styles.keyboardAvoider} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         testID={testID}
         style={[styles.screen, { backgroundColor: theme.colors.background }]}
@@ -82,7 +79,12 @@ export const Card = ({ children, title }: CardProps): React.JSX.Element => {
   );
 };
 
-export const PrimaryButton = ({ label, onPress, disabled = false, accessibilityHint }: PrimaryButtonProps): React.JSX.Element => {
+export const PrimaryButton = ({
+  label,
+  onPress,
+  disabled = false,
+  accessibilityHint
+}: PrimaryButtonProps): React.JSX.Element => {
   const { theme } = useTheme();
 
   return (
@@ -101,7 +103,9 @@ export const PrimaryButton = ({ label, onPress, disabled = false, accessibilityH
         }
       ]}
     >
-      <Text style={[theme.type.button, { color: disabled ? theme.colors.textMuted : theme.colors.onPrimary }]}>{label}</Text>
+      <Text style={[theme.type.button, { color: disabled ? theme.colors.textMuted : theme.colors.onPrimary }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 };

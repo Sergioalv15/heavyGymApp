@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, PrimaryButton, Screen, SectionTitle, StatItem } from '@/src/components/AppUi';
+import { Card, EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { ThemeToggle } from '@/src/components/ThemeToggle';
 import { useDailySteps } from '@/src/hooks/useDailySteps';
 import { createGymRepository, type DashboardSummary, type TopBestMarkRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 import { formatDateTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 const initialSummary: DashboardSummary = {
   exercisesCount: 0,
@@ -76,25 +78,30 @@ export default function HomeScreen(): React.JSX.Element {
     summary.completedSessionsCount === 0 &&
     summary.activeSessionId == null;
 
+  const hasActiveSession = summary.activeSessionId != null;
+
   return (
     <Screen testID="home-screen">
-      <View style={styles.spacer} />
       <View style={styles.headerRow}>
-        <Text style={[styles.titleLarge, { color: theme.colors.text }]}>HEAVY</Text>
+        <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+          HEAVY
+        </Text>
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Abrir ajustes"
             onPress={() => router.push('/settings')}
-            style={({ pressed }) => [
-              styles.settingsButton,
+            style={({ pressed, focused }: PressState) => [
+              styles.iconButton,
               {
-                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-                borderColor: theme.colors.border
+                borderRadius: theme.radius.sm,
+                borderWidth: theme.rules.bar,
+                borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
               }
             ]}
           >
-            <Ionicons name="settings-outline" size={22} color={theme.colors.textMuted} />
+            <Ionicons name="settings-outline" size={22} color={theme.colors.text} />
           </Pressable>
           <ThemeToggle />
         </View>
@@ -102,7 +109,7 @@ export default function HomeScreen(): React.JSX.Element {
 
       {summaryStatus === 'loading' ? (
         <Card>
-          <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando tu inicio...</Text>
+          <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando tu inicio...</Text>
         </Card>
       ) : null}
 
@@ -122,11 +129,33 @@ export default function HomeScreen(): React.JSX.Element {
 
       {summaryStatus === 'success' ? (
         <>
-          <SectionTitle>{summary.activeSessionId != null ? 'Sesión activa' : 'Siguiente paso'}</SectionTitle>
-          <View style={styles.stackSm}>
-            {summary.activeSessionId != null ? (
+          {/* Signature: today's figures under the bar rule, parted by hairlines. */}
+          <Section title="Tu estado actual">
+            <View style={[styles.figureGrid, { borderBottomColor: theme.colors.ruleStrong, borderBottomWidth: theme.rules.bar }]}>
+              <View style={styles.figureRow}>
+                <FigureCell
+                  label="Pasos hoy"
+                  value={stepsData.isLoading ? '...' : stepsData.steps != null ? stepsData.steps : '—'}
+                  first
+                  wide
+                />
+                <FigureCell
+                  label="Sesión activa"
+                  value={hasActiveSession ? 'En curso' : 'No'}
+                  highlighted={hasActiveSession}
+                />
+              </View>
+              <View style={[styles.figureRow, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}>
+                <FigureCell label="Rutinas" value={summary.routinesCount} first wide />
+                <FigureCell label="Sesiones completadas" value={summary.completedSessionsCount} />
+              </View>
+            </View>
+          </Section>
+
+          <Section title={hasActiveSession ? 'Sesión activa' : 'Siguiente paso'}>
+            {hasActiveSession ? (
               <>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                <Text style={[theme.type.body, { color: theme.colors.text }]}>
                   Tenés una sesión en curso lista para continuar.
                 </Text>
                 <PrimaryButton
@@ -138,7 +167,7 @@ export default function HomeScreen(): React.JSX.Element {
               </>
             ) : (
               <>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                <Text style={[theme.type.body, { color: theme.colors.text }]}>
                   No hay sesión activa. Podés empezar una nueva cuando quieras.
                 </Text>
                 <PrimaryButton
@@ -149,112 +178,82 @@ export default function HomeScreen(): React.JSX.Element {
                 />
               </>
             )}
-          </View>
+          </Section>
 
-          <SectionTitle>Tu estado actual</SectionTitle>
-          <View style={styles.statsRow}>
-            <StatItem
-              label="Pasos hoy"
-              value={stepsData.isLoading ? '...' : stepsData.steps != null ? stepsData.steps : '—'}
-            />
-            <StatItem label="Rutinas" value={summary.routinesCount} />
-          </View>
-          <View style={styles.statsRow}>
-            <StatItem label="Sesiones completadas" value={summary.completedSessionsCount} />
-            <StatItem label="Sesión activa" value={summary.activeSessionId != null ? 'En curso' : 'No'} />
-          </View>
-
-          <SectionTitle>Mejores marcas</SectionTitle>
-          <Card>
+          <Section title="Mejores marcas">
             {bestMarksStatus === 'loading' ? (
-              <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando mejores marcas...</Text>
+              <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando mejores marcas...</Text>
             ) : null}
 
             {bestMarksStatus === 'error' ? (
               <View style={styles.stackSm}>
-                <Text style={[styles.errorText, { color: theme.colors.danger }]}>
+                <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>
                   {bestMarksError ?? 'No pudimos cargar las marcas.'}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
+                <SecondaryButton
+                  label="Reintentar"
                   onPress={() => {
                     void loadDashboard();
                   }}
-                  style={({ pressed }) => [
-                    styles.inlineButton,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      opacity: pressed ? 0.85 : 1
-                    }
-                  ]}
-                >
-                  <Text style={[styles.inlineButtonText, { color: theme.colors.onPrimary }]}>Reintentar</Text>
-                </Pressable>
+                />
               </View>
             ) : null}
 
             {bestMarksStatus === 'success' && topBestMarks.length === 0 ? (
-              <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>
+              <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>
                 Todavía no hay series con peso registradas para mostrar mejores marcas.
               </Text>
             ) : null}
 
             {bestMarksStatus === 'success' && topBestMarks.length > 0 ? (
-              <View style={styles.stackSm}>
-                {topBestMarks.map((mark) => (
+              <View>
+                {topBestMarks.map((mark, index) => (
                   <View
                     key={`${mark.exerciseId ?? 'snapshot'}-${mark.exerciseName}`}
                     style={[
-                      styles.bestMarkRow,
-                      { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
+                      styles.ruledRow,
+                      {
+                        borderTopColor: theme.colors.rule,
+                        borderTopWidth: index === 0 ? 0 : theme.rules.hair
+                      }
                     ]}
                   >
-                    <Text style={[styles.bestMarkExercise, { color: theme.colors.text }]} numberOfLines={1}>
+                    <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]} numberOfLines={1}>
                       {mark.exerciseName}
                     </Text>
-                    <Text style={[styles.bestMarkMetrics, { color: theme.colors.textMuted }]}>
+                    <Text style={[theme.type.mono, { color: theme.colors.text }]}>
                       {mark.weight} kg · {formatMetric(mark.reps, 'reps')} · {formatMetric(mark.rir, 'RIR')}
                     </Text>
                   </View>
                 ))}
               </View>
             ) : null}
-          </Card>
+          </Section>
 
           {summary.lastCompletedSessionId != null ? (
-            <>
-              <SectionTitle>Última sesión completada</SectionTitle>
+            <Section title="Última sesión completada">
               <View style={styles.lastSessionBody}>
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>
                   Rutina: {summary.lastCompletedSessionRoutineName ?? 'Sin rutina'}
                 </Text>
-                <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>
+                <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
                   Finalizada:{' '}
-                  {summary.lastCompletedSessionCompletedAt != null
-                    ? formatDateTime(summary.lastCompletedSessionCompletedAt)
-                    : 'Fecha no disponible'}
+                  <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                    {summary.lastCompletedSessionCompletedAt != null
+                      ? formatDateTime(summary.lastCompletedSessionCompletedAt)
+                      : 'Fecha no disponible'}
+                  </Text>
                 </Text>
               </View>
-              <View style={styles.stackSm}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    router.push(
-                      `/(tabs)/history?openSessionId=${summary.lastCompletedSessionId}&openRequest=${Date.now()}`
-                    );
-                  }}
-                  style={({ pressed }) => [
-                    styles.ctaSecondary,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      opacity: pressed ? 0.85 : 1
-                    }
-                  ]}
-                >
-                  <Text style={[styles.ctaSecondaryText, { color: theme.colors.onPrimary }]}>Abrir en historial</Text>
-                </Pressable>
-              </View>
-            </>
+              <SecondaryButton
+                label="Abrir en historial"
+                onPress={() => {
+                  router.push(
+                    `/(tabs)/history?openSessionId=${summary.lastCompletedSessionId}&openRequest=${Date.now()}`
+                  );
+                }}
+              />
+            </Section>
           ) : null}
 
           {isFreshInstall ? (
@@ -268,18 +267,105 @@ export default function HomeScreen(): React.JSX.Element {
             />
           ) : null}
 
-          <SectionTitle>Acciones rápidas</SectionTitle>
-          <View style={styles.quickActionsContainer}>
-            <QuickLink href="/(tabs)/exercises" label="Gestionar ejercicios" />
-            <QuickLink href="/(tabs)/routines" label="Ver rutinas" />
-            <QuickLink href="/(tabs)/train" label="Iniciar o reanudar entrenamiento" />
-            <QuickLink href="/(tabs)/history" label="Revisar historial" />
-          </View>
+          <Section title="Acciones rápidas">
+            <View style={{ borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }}>
+              <QuickLink href="/(tabs)/exercises" label="Gestionar ejercicios" />
+              <QuickLink href="/(tabs)/routines" label="Ver rutinas" />
+              <QuickLink href="/(tabs)/train" label="Iniciar o reanudar entrenamiento" />
+              <QuickLink href="/(tabs)/history" label="Revisar historial" />
+            </View>
+          </Section>
         </>
       ) : null}
     </Screen>
   );
 }
+
+/** A section opened by the 2px bar rule; never a boxed card. */
+const Section = ({ title, children }: PropsWithChildren<{ title: string }>): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <View
+      style={[
+        styles.section,
+        { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar, paddingTop: theme.spacing.sm }
+      ]}
+    >
+      <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.text }]}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+};
+
+type FigureCellProps = {
+  label: string;
+  value: string | number;
+  first?: boolean;
+  wide?: boolean;
+  highlighted?: boolean;
+};
+
+const FigureCell = ({ label, value, first = false, wide = false, highlighted = false }: FigureCellProps): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <View
+      style={[
+        styles.figureCell,
+        {
+          flex: wide ? 1.4 : 1,
+          borderLeftColor: theme.colors.rule,
+          borderLeftWidth: first ? 0 : theme.rules.hair,
+          paddingLeft: first ? 0 : theme.spacing.md,
+          backgroundColor: highlighted ? theme.colors.primary : 'transparent',
+          borderRadius: highlighted ? theme.radius.sm : 0
+        }
+      ]}
+    >
+      <Text
+        style={[theme.type.figure, { color: highlighted ? theme.colors.onPrimary : theme.colors.text }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {value}
+      </Text>
+      <Text style={[theme.type.label, { color: highlighted ? theme.colors.onPrimary : theme.colors.textMuted }]}>
+        {label}
+      </Text>
+    </View>
+  );
+};
+
+type SecondaryButtonProps = {
+  label: string;
+  onPress: () => void;
+};
+
+/** The second control of the pair: bordered 2px in ink, display caps. */
+const SecondaryButton = ({ label, onPress }: SecondaryButtonProps): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed, focused }: PressState) => [
+        styles.secondaryButton,
+        {
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.bar,
+          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+        }
+      ]}
+    >
+      <Text style={[theme.type.button, { color: theme.colors.text }]}>{label}</Text>
+    </Pressable>
+  );
+};
 
 type QuickLinkProps = {
   href: '/(tabs)/exercises' | '/(tabs)/routines' | '/(tabs)/train' | '/(tabs)/history';
@@ -290,21 +376,25 @@ const QuickLink = ({ href, label }: QuickLinkProps): React.JSX.Element => {
   const { theme } = useTheme();
 
   return (
+    <View style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}>
     <Link href={href} asChild>
       <Pressable
         accessibilityRole="button"
-        style={({ pressed }) => [
+        style={({ pressed, focused }: PressState) => [
           styles.quickLink,
           {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            opacity: pressed ? 0.85 : 1
+            borderRadius: theme.radius.sm,
+            borderWidth: theme.rules.bar,
+            borderColor: focused === true ? theme.colors.focus : 'transparent',
+            backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
           }
         ]}
       >
-        <Text style={[styles.quickLinkText, { color: theme.colors.text }]}>{label}</Text>
+        <Text style={[theme.type.bodyStrong, styles.quickLinkText, { color: theme.colors.text }]}>{label}</Text>
+        <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
       </Pressable>
     </Link>
+    </View>
   );
 };
 
@@ -313,104 +403,64 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12
+    gap: 12,
+    paddingTop: 16
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10
+    gap: 8
   },
-  settingsButton: {
+  iconButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  spacer: {
-    height: 16
-  },
-  titleLarge: {
-    fontSize: 32,
-    fontWeight: '900'
-  },
-
-  infoText: {
-    fontSize: 14,
-    lineHeight: 20
-  },
-  metaText: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '600'
-  },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  statsRow: {
-    flexDirection: 'row',
+  section: {
     gap: 12
+  },
+  figureGrid: {
+    paddingBottom: 4
+  },
+  figureRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch'
+  },
+  figureCell: {
+    justifyContent: 'flex-end',
+    paddingVertical: 10,
+    paddingRight: 12,
+    gap: 2
   },
   stackSm: {
     gap: 8
   },
-  bestMarkRow: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 1
-  },
-  bestMarkExercise: {
-    fontSize: 14,
-    fontWeight: '600'
-  },
-  bestMarkMetrics: {
-    fontSize: 11,
-    fontWeight: '500'
-  },
-  inlineButton: {
-    minHeight: 40,
-    alignSelf: 'flex-start',
-    borderRadius: 10,
-    justifyContent: 'center',
-    paddingHorizontal: 12
-  },
-  inlineButtonText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  quickActionsContainer: {
-    gap: 8
-  },
-  quickLink: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 12,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10
-  },
-  quickLinkText: {
-    fontSize: 15,
-    fontWeight: '600'
+  ruledRow: {
+    paddingVertical: 10,
+    gap: 2
   },
   lastSessionBody: {
     gap: 4
   },
-  ctaSecondary: {
+  secondaryButton: {
     minHeight: 44,
-    borderRadius: 12,
+    alignSelf: 'flex-start',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 16
+  },
+  quickLink: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 8,
     paddingVertical: 10
   },
-  ctaSecondaryText: {
-    fontSize: 14,
-    fontWeight: '700'
+  quickLinkText: {
+    flex: 1
   }
 });
 
