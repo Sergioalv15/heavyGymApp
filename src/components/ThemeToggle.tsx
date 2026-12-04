@@ -1,12 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useTheme } from '@/src/theme';
+import { PressableScale, triggerHaptic } from '@/src/ui';
 
-const SIZE = 44;
-
+/** 44pt switch that toggles light/dark mode and persists it. */
 export const ThemeToggle = (): React.JSX.Element => {
   const { mode, theme, toggleMode } = useTheme();
   const [isToggling, setIsToggling] = useState(false);
@@ -17,7 +16,7 @@ export const ThemeToggle = (): React.JSX.Element => {
     setIsToggling(true);
 
     try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      triggerHaptic('selection');
       await toggleMode();
     } finally {
       setIsToggling(false);
@@ -25,31 +24,29 @@ export const ThemeToggle = (): React.JSX.Element => {
   }, [isToggling, toggleMode]);
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="switch"
       accessibilityLabel="Cambiar entre tema claro y oscuro"
-      accessibilityState={{ checked: mode === 'dark' }}
+      accessibilityState={{ checked: mode === 'dark', disabled: isToggling }}
       disabled={isToggling}
       onPress={handlePress}
-      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+      style={[
         styles.touchable,
         {
-          borderRadius: theme.radius.sm,
-          borderWidth: theme.rules.bar,
-          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
-          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+          width: theme.size.hit,
+          height: theme.size.hit,
+          borderRadius: theme.radius.control,
+          backgroundColor: theme.colors.fill
         }
       ]}
     >
-      <Ionicons name={mode === 'dark' ? 'moon' : 'sunny'} size={22} color={theme.colors.text} />
-    </Pressable>
+      <Ionicons name={mode === 'dark' ? 'moon' : 'sunny'} size={theme.size.icon.sm} color={theme.colors.text} />
+    </PressableScale>
   );
 };
 
 const styles = StyleSheet.create({
   touchable: {
-    width: SIZE,
-    height: SIZE,
     alignItems: 'center',
     justifyContent: 'center'
   }

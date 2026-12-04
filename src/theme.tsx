@@ -1,33 +1,40 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useColorScheme, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, type TextStyle } from 'react-native';
 
 import { createGymRepository, type AppThemeMode } from './db/gymRepository';
+import {
+  elevation,
+  motion,
+  palettes,
+  radius as radiusTokens,
+  size,
+  space,
+  tabular,
+  typeScale,
+  type SemanticColors,
+  type TextVariant
+} from './ui/tokens';
 
-type ThemeColors = {
+/** @deprecated legacy — removed after T6 */
+type LegacyColors = {
   background: string;
   surface: string;
   surfaceMuted: string;
-  text: string;
   textMuted: string;
   primary: string;
   onPrimary: string;
   border: string;
   backdrop: string;
-  success: string;
-  danger: string;
-  /** Blue-black ink band / inverse surface. */
   ink: string;
   onInk: string;
-  /** Hairline rule between rows. */
   rule: string;
-  /** 2px bar rule that opens and closes a section. */
   ruleStrong: string;
-  /** Darker accent, legible on paper (underlines, focus, success). */
   accentDeep: string;
   focus: string;
 };
 
+/** @deprecated legacy — removed after T6 */
 type ThemeFonts = {
   display: string;
   body: string;
@@ -35,6 +42,7 @@ type ThemeFonts = {
   mono: string;
 };
 
+/** @deprecated legacy — removed after T6 */
 type ThemeType = {
   display: TextStyle;
   title: TextStyle;
@@ -46,27 +54,33 @@ type ThemeType = {
   button: TextStyle;
 };
 
-type ThemeTokens = {
+export type ThemeTokens = {
   mode: AppThemeMode;
-  colors: ThemeColors;
+  /** Semantic colours (see src/ui/tokens.ts) plus deprecated legacy keys. */
+  colors: SemanticColors & LegacyColors;
+  /** Type scale variants. */
+  text: Record<TextVariant, TextStyle>;
+  space: typeof space;
+  /** New radius tokens plus deprecated legacy keys sm/md/lg. */
+  radius: typeof radiusTokens & {
+    /** @deprecated legacy — removed after T6 */
+    sm: number;
+    /** @deprecated legacy — removed after T6 */
+    md: number;
+    /** @deprecated legacy — removed after T6 */
+    lg: number;
+  };
+  size: typeof size;
+  motion: typeof motion;
+  elevation: typeof elevation;
+  /** @deprecated legacy — removed after T6 */
   fonts: ThemeFonts;
+  /** @deprecated legacy — removed after T6 */
   type: ThemeType;
-  rules: {
-    hair: number;
-    bar: number;
-  };
-  spacing: {
-    xs: number;
-    sm: number;
-    md: number;
-    lg: number;
-    xl: number;
-  };
-  radius: {
-    sm: number;
-    md: number;
-    lg: number;
-  };
+  /** @deprecated legacy — removed after T6 */
+  rules: { hair: number; bar: number };
+  /** @deprecated legacy — removed after T6 */
+  spacing: { xs: number; sm: number; md: number; lg: number; xl: number };
 };
 
 type ThemeContextValue = {
@@ -77,92 +91,73 @@ type ThemeContextValue = {
   toggleMode: () => Promise<void>;
 };
 
-/*
- * Hallmark · theme: Sport (dealt 3/3, seed heavy-gym-workout-logger-c646·71f03942·2026-12-04·r0)
- * shape: app screen · redesign: full · genre: modern-minimal · tone: utilitarian / technical
- * critique: a training sheet, not a fitness ad — condensed caps and figures, rules instead of boxes, volt only as a fill under ink.
- */
-const VOLT = '#D2F03C';
+/** Mode used when nothing is persisted (or the read fails). */
+export const DEFAULT_THEME_MODE: AppThemeMode = 'dark';
 
-const lightColors: ThemeColors = {
-  background: '#EEF1F4',
-  surface: '#F8FAFB',
-  surfaceMuted: '#E2E6EA',
-  text: '#0B1430',
-  textMuted: '#5A6270',
-  primary: VOLT,
-  onPrimary: '#0B1430',
-  border: '#B9BEC3',
-  backdrop: 'rgba(11, 20, 48, 0.45)',
-  success: '#4F7A12',
-  danger: '#B42318',
-  ink: '#0B1430',
-  onInk: '#F8FAFB',
-  rule: '#C9CED4',
-  ruleStrong: '#2E3E5C',
-  accentDeep: '#4F7A12',
-  focus: '#4F7A12'
-};
-
-const darkColors: ThemeColors = {
-  background: '#080E22',
-  surface: '#0F1730',
-  surfaceMuted: '#18223F',
-  text: '#EEF1F5',
-  textMuted: '#9AA3B5',
-  primary: VOLT,
-  onPrimary: '#0B1430',
-  border: '#2C3858',
-  backdrop: 'rgba(0, 0, 0, 0.6)',
-  success: '#B5D63A',
-  danger: '#FF8A7A',
-  ink: '#EEF1F5',
-  onInk: '#0B1430',
-  rule: '#243050',
-  ruleStrong: '#8A97B5',
-  accentDeep: '#B5D63A',
-  focus: VOLT
-};
-
-const fonts: ThemeFonts = {
-  display: 'SairaCondensed_800ExtraBold',
-  body: 'AlbertSans_400Regular',
-  bodyMedium: 'AlbertSans_500Medium',
-  mono: 'JetBrainsMono_500Medium'
-};
-
-// App-screen scale (ratio ~1.18): 12 · 14 · 16 · 19 · 22 · 26 · 32 · 40
-const type: ThemeType = {
-  display: { fontFamily: fonts.display, fontSize: 32, lineHeight: 33, textTransform: 'uppercase', letterSpacing: -0.4 },
-  title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 23, textTransform: 'uppercase', letterSpacing: -0.2 },
-  figure: { fontFamily: fonts.display, fontSize: 40, lineHeight: 38, fontVariant: ['tabular-nums'] },
-  body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23 },
-  bodyStrong: { fontFamily: fonts.bodyMedium, fontSize: 16, lineHeight: 23 },
-  label: { fontFamily: fonts.bodyMedium, fontSize: 14, lineHeight: 19 },
-  mono: { fontFamily: fonts.mono, fontSize: 16, lineHeight: 20, fontVariant: ['tabular-nums'] },
-  button: { fontFamily: fonts.display, fontSize: 19, lineHeight: 22, textTransform: 'uppercase' }
-};
-
-const rules = { hair: 1, bar: 2 };
-const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
-const radius = { sm: 4, md: 4, lg: 4 };
-
-const buildTheme = (mode: AppThemeMode): ThemeTokens => ({
-  mode,
-  colors: mode === 'dark' ? darkColors : lightColors,
-  fonts,
-  type,
-  rules,
-  spacing,
-  radius
+/** @deprecated legacy — removed after T6. Old Sport keys mapped onto the semantic palette. */
+const legacyColors = (c: SemanticColors): LegacyColors => ({
+  background: c.background,
+  surface: c.surface,
+  surfaceMuted: c.fill,
+  textMuted: c.textSecondary,
+  primary: c.accent,
+  onPrimary: c.onAccent,
+  border: c.separator,
+  backdrop: c.scrim,
+  ink: c.text,
+  onInk: c.background,
+  rule: c.separator,
+  ruleStrong: c.separator,
+  accentDeep: c.accent,
+  focus: c.accent
 });
+
+/** @deprecated legacy — removed after T6. System family names only (no bundled fonts). */
+const systemFamily = Platform.select({ android: 'sans-serif', default: 'System' });
+const fonts: ThemeFonts = {
+  display: systemFamily,
+  body: systemFamily,
+  bodyMedium: Platform.select({ android: 'sans-serif-medium', default: 'System' }),
+  mono: systemFamily
+};
+
+/** @deprecated legacy — removed after T6 */
+const type: ThemeType = {
+  display: typeScale.largeTitle,
+  title: typeScale.title2,
+  figure: tabular(typeScale.largeTitle),
+  body: typeScale.body,
+  bodyStrong: typeScale.headline,
+  label: typeScale.subhead,
+  mono: tabular(typeScale.body),
+  button: typeScale.headline
+};
+
+const buildTheme = (mode: AppThemeMode): ThemeTokens => {
+  const palette = palettes[mode];
+  return {
+    mode,
+    colors: { ...legacyColors(palette), ...palette },
+    text: typeScale,
+    space,
+    radius: { ...radiusTokens, sm: radiusTokens.control, md: radiusTokens.group, lg: radiusTokens.surface },
+    size,
+    motion,
+    elevation,
+    fonts,
+    type,
+    rules: { hair: StyleSheet.hairlineWidth, bar: 1 },
+    spacing: { xs: space.xxs, sm: space.xs, md: space.md, lg: space.xl, xl: space.xxl }
+  };
+};
+
+const themes: Record<AppThemeMode, ThemeTokens> = { dark: buildTheme('dark'), light: buildTheme('light') };
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Element => {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
-  const systemColorScheme = useColorScheme();
 
   const [persistedMode, setPersistedMode] = useState<AppThemeMode | null | undefined>(undefined);
   const [isReady, setIsReady] = useState(false);
@@ -192,7 +187,7 @@ export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Elemen
     };
   }, [repository]);
 
-  const mode = persistedMode ?? (systemColorScheme === 'dark' ? 'dark' : 'light');
+  const mode = persistedMode ?? DEFAULT_THEME_MODE;
 
   const setMode = useCallback(
     async (nextMode: AppThemeMode): Promise<void> => {
@@ -215,7 +210,7 @@ export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Elemen
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      theme: buildTheme(mode),
+      theme: themes[mode],
       mode,
       isReady,
       setMode,
@@ -235,4 +230,5 @@ export const useTheme = (): ThemeContextValue => {
   return context;
 };
 
-export const colors = lightColors;
+/** @deprecated legacy — removed after T6 */
+export const colors = themes[DEFAULT_THEME_MODE].colors;

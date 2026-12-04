@@ -53,7 +53,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
           accessibilityRole="button"
           accessibilityLabel="Reintentar"
           onPress={this.handleRetry}
-          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.9 : 1 }]}
         >
           <Text style={styles.buttonText}>Reintentar</Text>
         </Pressable>
@@ -63,37 +63,38 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 }
 
 const styles = StyleSheet.create({
-  // Sport palette, hardcoded on purpose (see the comment above). System faces: fonts may be what failed.
+  // Dark premium palette (src/ui/tokens.ts), hardcoded on purpose (see the comment above). System font.
   container: {
     flex: 1,
     padding: 24,
     justifyContent: 'center',
-    backgroundColor: '#080E22',
+    backgroundColor: '#0B0B0C',
     gap: 12
   },
   title: {
-    color: '#EEF1F5',
-    fontSize: 32,
-    fontWeight: '800',
-    textTransform: 'uppercase'
+    color: '#F5F5F7',
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700'
   },
   description: {
-    color: '#9AA3B5',
-    fontSize: 16,
-    lineHeight: 24
+    color: '#A1A1A6',
+    fontSize: 17,
+    lineHeight: 22
   },
   button: {
-    minHeight: 48,
-    borderRadius: 4,
-    backgroundColor: '#D2F03C',
+    marginTop: 12,
+    minHeight: 50,
+    borderRadius: 12,
+    backgroundColor: '#FF6A1F',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16
   },
   buttonText: {
-    color: '#0B1430',
-    fontSize: 18,
-    fontWeight: '800',
-    textTransform: 'uppercase'
+    color: '#0B0B0C',
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600'
   }
 });
