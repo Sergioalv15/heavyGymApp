@@ -77,22 +77,23 @@ describe('ThemeProvider', () => {
     expect(screen.getByTestId('probe')).toHaveTextContent('dark|true|#0B0B0C');
   });
 
-  it('expone tokens nuevos y las claves heredadas', async () => {
+  it('expone solo los tokens del sistema nuevo (sin claves heredadas)', async () => {
     mockGetAppThemeMode.mockResolvedValue(null);
     await renderProvider();
     await waitFor(() => expect(api?.isReady).toBe(true));
     const theme = api!.theme;
     expect(theme.colors.accent).toBe('#FF6A1F');
-    expect(theme.colors.primary).toBe(theme.colors.accent);
-    expect(theme.colors.textMuted).toBe(theme.colors.textSecondary);
     expect(theme.text.body).toMatchObject({ fontSize: 17, lineHeight: 22 });
+    expect(theme.text.body.fontFamily).toBeUndefined();
     expect(theme.space.gutter).toBe(16);
     expect(theme.radius.group).toBe(12);
     expect(theme.motion.duration.press).toBe(120);
-    expect(theme.type.mono.fontVariant).toEqual(['tabular-nums']);
-    expect(theme.type.display.fontFamily).toBeUndefined();
-    expect(typeof theme.fonts.display).toBe('string');
-    expect(theme.spacing.md).toBe(16);
-    expect(theme.rules.bar).toBeGreaterThan(0);
+    expect(Object.keys(theme).sort()).toEqual(
+      ['colors', 'elevation', 'mode', 'motion', 'radius', 'size', 'space', 'text'].sort()
+    );
+    for (const legacy of ['primary', 'textMuted', 'surfaceMuted', 'rule', 'ruleStrong', 'focus', 'ink']) {
+      expect(theme.colors).not.toHaveProperty(legacy);
+    }
+    expect(theme.radius).not.toHaveProperty('sm');
   });
 });

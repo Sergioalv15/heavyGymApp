@@ -56,9 +56,9 @@ const RootNavigator = (): React.JSX.Element => {
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="routines/[routineId]" options={{ title: 'Crea tu rutina' }} />
-          <Stack.Screen name="exercises/[exerciseId]" options={{ title: 'Crear ejercicio' }} />
+          {/* routines/[routineId] and exercises/[exerciseId] set their own titles. */}
           <Stack.Screen name="exercises/browser" options={{ title: 'Buscar ejercicios' }} />
+          <Stack.Screen name="settings" options={{ title: 'Ajustes' }} />
         </Stack>
       </ToastProvider>
     </NavigationThemeProvider>
