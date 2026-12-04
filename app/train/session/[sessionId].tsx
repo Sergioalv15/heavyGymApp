@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
@@ -8,6 +9,8 @@ import { createGymRepository, type WorkoutSessionRecord } from '@/src/db/gymRepo
 import { useTheme } from '@/src/theme';
 import { formatDateTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 type SetDraft = {
   weight: string;
@@ -183,22 +186,18 @@ export default function SessionDetailScreen(): React.JSX.Element {
   };
 
   const handleDeleteSet = async (setId: number): Promise<void> => {
-    Alert.alert(
-      'Eliminar serie',
-      '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: () => {
-            void withSavingAction(async () => {
-              await repository.deleteSet(setId);
-            });
-          }
+    Alert.alert('Eliminar serie', '¿Seguro que querés eliminar esta serie? Esta acción no se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () => {
+          void withSavingAction(async () => {
+            await repository.deleteSet(setId);
+          });
         }
-      ]
-    );
+      }
+    ]);
   };
 
   const handleFinishSession = async (): Promise<void> => {
@@ -228,10 +227,12 @@ export default function SessionDetailScreen(): React.JSX.Element {
     );
   };
 
+  const isLocked = session == null || session.status !== 'active' || actionStatus === 'saving';
+
   return (
     <Screen testID="session-detail-screen">
       {status === 'loading' ? (
-        <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando sesión activa...</Text>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando sesión activa...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -246,44 +247,140 @@ export default function SessionDetailScreen(): React.JSX.Element {
       ) : null}
 
       {status === 'success' && session != null ? (
-        <ScrollView contentContainerStyle={styles.contentContainer}>
-          <Text style={[styles.sessionTitle2, { color: theme.colors.text }]}>{session.routineNameSnapshot ?? 'Sesión sin rutina'}</Text>
-          <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Estado: {session.status === 'active' ? 'Activa' : 'Completada'}</Text>
-          <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Inicio: {formatDateTime(session.startedAt)}</Text>
-          <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Fin: {session.completedAt != null ? formatDateTime(session.completedAt) : 'En curso'}</Text>
+        <View style={styles.contentContainer}>
+          <Text accessibilityRole="header" style={[theme.type.display, styles.heading, { color: theme.colors.text }]}>
+            {session.routineNameSnapshot ?? 'Sesión sin rutina'}
+          </Text>
+
+          {/* Session facts as a ruled ledger: label left, value right. */}
+          <View
+            style={{
+              borderTopColor: theme.colors.ruleStrong,
+              borderTopWidth: theme.rules.bar,
+              borderBottomColor: theme.colors.ruleStrong,
+              borderBottomWidth: theme.rules.bar
+            }}
+          >
+            <View style={styles.factRow}>
+              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Estado:</Text>
+              <View style={styles.factValue}>
+                {session.status === 'active' ? (
+                  <View
+                    style={[
+                      styles.liveMarker,
+                      { backgroundColor: theme.colors.primary, borderColor: theme.colors.onPrimary }
+                    ]}
+                  />
+                ) : null}
+                <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>
+                  {session.status === 'active' ? 'Activa' : 'Completada'}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.factRow, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}>
+              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Inicio:</Text>
+              <Text style={[theme.type.mono, { color: theme.colors.text }]}>{formatDateTime(session.startedAt)}</Text>
+            </View>
+            <View style={[styles.factRow, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}>
+              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Fin:</Text>
+              {session.completedAt != null ? (
+                <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                  {formatDateTime(session.completedAt)}
+                </Text>
+              ) : (
+                <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>En curso</Text>
+              )}
+            </View>
+          </View>
 
           {actionStatus === 'error' && actionMessage != null ? (
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{actionMessage}</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{actionMessage}</Text>
           ) : null}
 
           {actionStatus === 'success' ? (
-            <Text style={[styles.successText, { color: theme.colors.success }]}>Cambios guardados correctamente.</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.success }]}>
+              Cambios guardados correctamente.
+            </Text>
           ) : null}
 
-          <View style={styles.exerciseContainer}>
-            {session.exercises.map((exercise, exerciseIndex) => (
-              <View key={exercise.id}>
-                <Text style={[styles.exerciseTitle2, { color: theme.colors.text }]}>{exerciseIndex + 1}. {exercise.exerciseNameSnapshot}</Text>
+          {session.exercises.map((exercise, exerciseIndex) => {
+            /* The set being logged: first set without reps while the session runs. */
+            const currentSetId =
+              session.status === 'active' ? (exercise.sets.find((item) => item.reps == null)?.id ?? null) : null;
+
+            return (
+              <View key={exercise.id} style={styles.exerciseSection}>
+                <View style={styles.exerciseHeader}>
+                  <Text style={[theme.type.mono, styles.exerciseIndex, { color: theme.colors.textMuted }]}>
+                    {String(exerciseIndex + 1).padStart(2, '0')}
+                  </Text>
+                  <Text
+                    accessibilityRole="header"
+                    style={[theme.type.title, styles.exerciseName, { color: theme.colors.text }]}
+                  >
+                    {exercise.exerciseNameSnapshot}
+                  </Text>
+                </View>
+
                 {exercise.sets.length === 0 ? (
-                  <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Todavía no agregaste series para este ejercicio.</Text>
+                  <Text
+                    style={[
+                      theme.type.body,
+                      styles.emptySets,
+                      {
+                        color: theme.colors.textMuted,
+                        borderTopColor: theme.colors.ruleStrong,
+                        borderTopWidth: theme.rules.bar,
+                        borderBottomColor: theme.colors.ruleStrong,
+                        borderBottomWidth: theme.rules.bar
+                      }
+                    ]}
+                  >
+                    Todavía no agregaste series para este ejercicio.
+                  </Text>
                 ) : (
-                  <View style={styles.setsContainer}>
-                    {exercise.sets.map((setRecord) => {
+                  /* The set log as a results sheet: bar rule opens and closes it, hairlines part the sets. */
+                  <View
+                    style={{
+                      borderTopColor: theme.colors.ruleStrong,
+                      borderTopWidth: theme.rules.bar,
+                      borderBottomColor: theme.colors.ruleStrong,
+                      borderBottomWidth: theme.rules.bar
+                    }}
+                  >
+                    {exercise.sets.map((setRecord, setPosition) => {
                       const setDraft = draftsBySetId[setRecord.id] ?? {
                         weight: setRecord.weight?.toString() ?? '',
                         reps: setRecord.reps?.toString() ?? '',
                         rir: setRecord.rir?.toString() ?? ''
                       };
+                      const isCurrent = setRecord.id === currentSetId;
 
                       return (
                         <View
                           key={setRecord.id}
-                          style={styles.setCard}
+                          style={[
+                            styles.setRow,
+                            {
+                              backgroundColor: isCurrent ? theme.colors.surfaceMuted : 'transparent',
+                              borderRadius: theme.radius.sm
+                            },
+                            setPosition > 0
+                              ? { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }
+                              : null
+                          ]}
                         >
-                          <Text style={[styles.setTitle, { color: theme.colors.text }]}>Serie {setRecord.setIndex}</Text>
-                          <Text style={[styles.setPreview, { color: theme.colors.textMuted }]}>
-                            {formatMetric(setRecord.weight, 'kg')} · {formatMetric(setRecord.reps, 'reps')} · {formatMetric(setRecord.rir, 'RIR')}
-                          </Text>
+                          <View style={styles.setHeader}>
+                            {isCurrent ? (
+                              <View style={[styles.currentMarker, { backgroundColor: theme.colors.primary }]} />
+                            ) : null}
+                            <Text style={[theme.type.label, { color: theme.colors.text }]}>Serie</Text>
+                            <Text style={[theme.type.mono, { color: theme.colors.text }]}>{setRecord.setIndex}</Text>
+                            <Text style={[theme.type.mono, styles.setPreview, { color: theme.colors.textMuted }]}>
+                              {formatMetric(setRecord.weight, 'kg')} · {formatMetric(setRecord.reps, 'reps')} ·{' '}
+                              {formatMetric(setRecord.rir, 'RIR')}
+                            </Text>
+                          </View>
 
                           <View style={styles.rowInputs}>
                             <MetricInput
@@ -313,39 +410,21 @@ export default function SessionDetailScreen(): React.JSX.Element {
                           </View>
 
                           <View style={styles.inlineActions}>
-                            <Pressable
-                              accessibilityRole="button"
-                              disabled={session.status !== 'active' || actionStatus === 'saving'}
+                            <SheetButton
+                              label="Guardar"
+                              disabled={isLocked}
                               onPress={() => {
                                 void handleSaveSet(setRecord.id);
                               }}
-                              style={({ pressed }) => [
-                                  styles.inlineButton,
-                                  {
-                                    backgroundColor: theme.colors.primary,
-                                    opacity: session.status !== 'active' || actionStatus === 'saving' ? 0.45 : pressed ? 0.85 : 1
-                                  }
-                                ]}
-                              >
-                                <Text style={[styles.inlineButtonText, { color: theme.colors.onPrimary }]}>Guardar</Text>
-                            </Pressable>
-
-                            <Pressable
-                              accessibilityRole="button"
-                              disabled={session.status !== 'active' || actionStatus === 'saving'}
+                            />
+                            <SheetButton
+                              label="Eliminar"
+                              danger
+                              disabled={isLocked}
                               onPress={() => {
                                 void handleDeleteSet(setRecord.id);
                               }}
-                              style={({ pressed }) => [
-                                  styles.inlineButtonDanger,
-                                  {
-                                    backgroundColor: theme.colors.danger,
-                                    opacity: session.status !== 'active' || actionStatus === 'saving' ? 0.45 : pressed ? 0.85 : 1
-                                  }
-                                ]}
-                              >
-                                <Text style={[styles.inlineButtonDangerText, { color: theme.colors.onPrimary }]}>Eliminar</Text>
-                            </Pressable>
+                            />
                           </View>
                         </View>
                       );
@@ -353,29 +432,74 @@ export default function SessionDetailScreen(): React.JSX.Element {
                   </View>
                 )}
 
-                <PrimaryButton
+                <SheetButton
                   label="Añadir serie"
-                  disabled={session.status !== 'active' || actionStatus === 'saving'}
+                  icon="add"
+                  disabled={isLocked}
                   onPress={() => {
                     void handleAddSet(exercise.id);
                   }}
                 />
               </View>
-            ))}
-          </View>
+            );
+          })}
 
-          <PrimaryButton
-            label={actionStatus === 'saving' ? 'Finalizando sesión...' : 'Finalizar entrenamiento'}
-            disabled={session.status !== 'active' || actionStatus === 'saving'}
-            onPress={() => {
-              void handleFinishSession();
-            }}
-          />
-        </ScrollView>
+          <View
+            style={[styles.finishSection, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}
+          >
+            <PrimaryButton
+              label={actionStatus === 'saving' ? 'Finalizando sesión...' : 'Finalizar entrenamiento'}
+              disabled={session.status !== 'active' || actionStatus === 'saving'}
+              onPress={() => {
+                void handleFinishSession();
+              }}
+            />
+          </View>
+        </View>
       ) : null}
     </Screen>
   );
 }
+
+type SheetButtonProps = {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+};
+
+/** Bordered sheet control: ink for logging actions, danger for removal. Never filled. */
+const SheetButton = ({
+  label,
+  onPress,
+  disabled = false,
+  danger = false,
+  icon
+}: SheetButtonProps): React.JSX.Element => {
+  const { theme } = useTheme();
+  const tone = disabled ? theme.colors.textMuted : danger ? theme.colors.danger : theme.colors.text;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed, focused }: PressState) => [
+        styles.sheetButton,
+        {
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.hair,
+          borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+        }
+      ]}
+    >
+      {icon != null ? <Ionicons name={icon} size={18} color={tone} /> : null}
+      <Text style={[theme.type.label, { color: tone }]}>{label}</Text>
+    </Pressable>
+  );
+};
 
 type MetricInputProps = {
   label: string;
@@ -386,10 +510,11 @@ type MetricInputProps = {
 
 const MetricInput = ({ label, value, placeholder, onChangeText }: MetricInputProps): React.JSX.Element => {
   const { theme } = useTheme();
+  const [isFocused, setIsFocused] = useState(false);
 
   return (
     <View style={styles.metricInputContainer}>
-      <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>{label}</Text>
+      <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         keyboardType="default"
@@ -397,11 +522,21 @@ const MetricInput = ({ label, value, placeholder, onChangeText }: MetricInputPro
         placeholder={placeholder}
         placeholderTextColor={theme.colors.textMuted}
         onChangeText={onChangeText}
+        onFocus={() => {
+          setIsFocused(true);
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+        }}
         style={[
           styles.metricInput,
+          theme.type.mono,
           {
             color: theme.colors.text,
-            borderBottomColor: theme.colors.border
+            backgroundColor: theme.colors.surface,
+            borderColor: isFocused ? theme.colors.focus : theme.colors.border,
+            borderWidth: theme.rules.hair,
+            borderRadius: theme.radius.sm
           }
         ]}
       />
@@ -412,50 +547,65 @@ const MetricInput = ({ label, value, placeholder, onChangeText }: MetricInputPro
 const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 24,
-    gap: 10
+    gap: 16
   },
-  sessionTitle2: {
-    fontSize: 18,
-    fontWeight: '800'
+  heading: {
+    paddingTop: 8
   },
-  exerciseTitle2: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 4
+  factRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 6
   },
-  infoText: {
-    fontSize: 14,
-    lineHeight: 20
-  },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  successText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  exerciseContainer: {
-    gap: 10
-  },
-  setsContainer: {
+  factValue: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8
   },
-  setCard: {
-    padding: 10,
-    gap: 8
+  liveMarker: {
+    width: 10,
+    height: 10,
+    borderWidth: 1
   },
-  setTitle: {
-    fontSize: 15,
-    fontWeight: '700'
+  exerciseSection: {
+    gap: 10
+  },
+  exerciseHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10
+  },
+  exerciseIndex: {
+    minWidth: 24
+  },
+  exerciseName: {
+    flex: 1
+  },
+  emptySets: {
+    paddingVertical: 12,
+    paddingHorizontal: 6
+  },
+  setRow: {
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    gap: 10
+  },
+  setHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 6
+  },
+  currentMarker: {
+    width: 4,
+    height: 16,
+    alignSelf: 'center'
   },
   setPreview: {
-    fontSize: 13,
-    fontWeight: '600'
+    marginLeft: 'auto'
   },
   rowInputs: {
     flexDirection: 'row',
@@ -465,40 +615,25 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4
   },
-  metricLabel: {
-    fontSize: 12,
-    fontWeight: '600'
-  },
   metricInput: {
-    minHeight: 42,
-    borderBottomWidth: 1,
-    paddingBottom: 4,
-    fontSize: 15
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8
   },
   inlineActions: {
     flexDirection: 'row',
     gap: 8
   },
-  inlineButton: {
+  sheetButton: {
     flex: 1,
-    minHeight: 40,
-    borderRadius: 10,
+    minHeight: 44,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12
   },
-  inlineButtonText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  inlineButtonDanger: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  inlineButtonDangerText: {
-    fontSize: 14,
-    fontWeight: '700'
+  finishSection: {
+    paddingTop: 16
   }
 });

@@ -1,13 +1,16 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, PrimaryButton, Screen, SectionTitle } from '@/src/components/AppUi';
+import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository, type RoutineSummaryRecord, type WorkoutSessionRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 import { formatDateTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 export default function TrainTabScreen(): React.JSX.Element {
   const db = useSQLiteContext();
@@ -61,10 +64,12 @@ export default function TrainTabScreen(): React.JSX.Element {
   return (
     <Screen testID="train-tab-screen">
       <View style={styles.spacer} />
-      <SectionTitle>Entrenar</SectionTitle>
+      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+        Entrenar
+      </Text>
 
       {status === 'loading' ? (
-        <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando rutinas y sesión activa...</Text>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando rutinas y sesión activa...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -81,22 +86,37 @@ export default function TrainTabScreen(): React.JSX.Element {
       {status === 'success' ? (
         <>
           {activeSession != null ? (
-            <>
-              <SectionTitle>Sesión activa detectada</SectionTitle>
-              <Text style={[styles.infoText, { color: theme.colors.text }]}>Ya tenés una sesión en curso.</Text>
-              <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Inicio: {formatDateTime(activeSession.startedAt)}</Text>
+            /* The running session as one ink band: the only volt on the screen is its resume fill. */
+            <View
+              style={[
+                styles.activeBand,
+                { backgroundColor: theme.colors.ink, borderRadius: theme.radius.sm, padding: theme.spacing.md }
+              ]}
+            >
+              <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.onInk }]}>
+                Sesión activa detectada
+              </Text>
+              <Text style={[theme.type.body, { color: theme.colors.onInk }]}>Ya tenés una sesión en curso.</Text>
+              <View style={styles.metaRow}>
+                <Text style={[theme.type.label, { color: theme.colors.onInk }]}>Inicio:</Text>
+                <Text style={[theme.type.mono, { color: theme.colors.onInk }]}>
+                  {formatDateTime(activeSession.startedAt)}
+                </Text>
+              </View>
               <PrimaryButton
                 label="Reanudar sesión"
                 onPress={() => {
                   router.push(`/train/session/${activeSession.id}`);
                 }}
               />
-              <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Finalizá esta sesión para poder iniciar otra.</Text>
-            </>
+              <Text style={[theme.type.label, { color: theme.colors.onInk }]}>
+                Finalizá esta sesión para poder iniciar otra.
+              </Text>
+            </View>
           ) : null}
 
           {actionError != null ? (
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{actionError}</Text>
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{actionError}</Text>
           ) : null}
 
           {routines.length === 0 ? (
@@ -109,34 +129,61 @@ export default function TrainTabScreen(): React.JSX.Element {
               }}
             />
           ) : (
-            <View style={styles.listContainer}>
-              {routines.map((routine) => {
+            /* Routines as a ruled start sheet: bar rule opens and closes it, hairlines part the rows. */
+            <View
+              style={{
+                borderTopColor: theme.colors.ruleStrong,
+                borderTopWidth: theme.rules.bar,
+                borderBottomColor: theme.colors.ruleStrong,
+                borderBottomWidth: theme.rules.bar
+              }}
+            >
+              {routines.map((routine, index) => {
                 const disabled = activeSession != null || startingRoutineId != null;
                 const isStarting = startingRoutineId === routine.id;
+                const tone = disabled ? theme.colors.textMuted : theme.colors.text;
                 return (
-                  <View key={routine.id} style={styles.routineSection}>
-                    <Text style={[styles.routineTitle, { color: theme.colors.text }]}>{routine.name}</Text>
-                    <Text style={[styles.metaText, { color: theme.colors.textMuted }]}>Ejercicios: {routine.exerciseCount}</Text>
-                    {routine.notes != null && routine.notes.trim().length > 0 ? (
-                      <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>{routine.notes}</Text>
-                    ) : null}
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={disabled}
-                      onPress={() => {
-                        void handleStartRoutine(routine.id);
-                      }}
-      style={({ pressed }) => [
-                        styles.startButton,
-                        {
-                          backgroundColor: theme.colors.primary,
-                          opacity: disabled ? 0.45 : pressed ? 0.85 : 1
-                        }
-                      ]}>
-                      <Text style={[styles.startButtonText, { color: theme.colors.onPrimary }]}>
-                        {isStarting ? 'Iniciando sesión...' : 'Iniciar sesión'}
-                      </Text>
-                    </Pressable>
+                  <View
+                    key={routine.id}
+                    style={[
+                      styles.routineRow,
+                      index > 0 ? { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair } : null
+                    ]}
+                  >
+                    <Text style={[theme.type.mono, styles.rowIndex, { color: theme.colors.textMuted }]}>
+                      {String(index + 1).padStart(2, '0')}
+                    </Text>
+                    <View style={styles.rowBody}>
+                      <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{routine.name}</Text>
+                      <View style={styles.metaRow}>
+                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Ejercicios:</Text>
+                        <Text style={[theme.type.mono, { color: theme.colors.text }]}>{routine.exerciseCount}</Text>
+                      </View>
+                      {routine.notes != null && routine.notes.trim().length > 0 ? (
+                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{routine.notes}</Text>
+                      ) : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={disabled}
+                        onPress={() => {
+                          void handleStartRoutine(routine.id);
+                        }}
+                        style={({ pressed, focused }: PressState) => [
+                          styles.startButton,
+                          {
+                            borderRadius: theme.radius.sm,
+                            borderWidth: theme.rules.bar,
+                            borderColor: focused === true ? theme.colors.focus : disabled ? theme.colors.rule : tone,
+                            backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+                          }
+                        ]}
+                      >
+                        <Ionicons name="play" size={16} color={tone} />
+                        <Text style={[theme.type.button, { color: tone }]}>
+                          {isStarting ? 'Iniciando sesión...' : 'Iniciar sesión'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </View>
                 );
               })}
@@ -149,40 +196,40 @@ export default function TrainTabScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  infoText: {
-    fontSize: 14,
-    lineHeight: 21
+  spacer: {
+    height: 16
   },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '600'
+  activeBand: {
+    gap: 12
   },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '600'
-  },
-  listContainer: {
-    gap: 10
-  },
-  routineSection: {
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
     gap: 6
   },
-  routineTitle: {
-    fontSize: 16,
-    fontWeight: '700'
+  routineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 6
+  },
+  rowIndex: {
+    minWidth: 24,
+    paddingTop: 2
+  },
+  rowBody: {
+    flex: 1,
+    gap: 6
   },
   startButton: {
     minHeight: 44,
-    borderRadius: 12,
+    marginTop: 6,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10
-  },
-  startButtonText: {
-    fontSize: 15,
-    fontWeight: '700'
-  },
-  spacer: {
-    height: 16
+    gap: 8,
+    paddingHorizontal: 16
   }
 });

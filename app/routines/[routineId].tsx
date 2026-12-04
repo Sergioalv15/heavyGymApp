@@ -62,9 +62,7 @@ export default function RoutineFormScreen(): React.JSX.Element {
   const hydrateFromRoutine = useCallback((routine: RoutineRecord): void => {
     setName(routine.name);
     setNotes(routine.notes ?? '');
-    setSelectedBlocks(
-      routine.exercises.map((exercise) => buildBlock(exercise.exerciseId, exercise.exerciseName))
-    );
+    setSelectedBlocks(routine.exercises.map((exercise) => buildBlock(exercise.exerciseId, exercise.exerciseName)));
   }, []);
 
   const loadData = useCallback(async () => {
@@ -201,7 +199,9 @@ export default function RoutineFormScreen(): React.JSX.Element {
   };
 
   const handleDeleteExercise = async (exerciseId: number): Promise<void> => {
-    if (!confirm('¿Estás seguro de que deseas eliminar este ejercicio de la rutina? Esta acción no se puede deshacer.')) {
+    if (
+      !confirm('¿Estás seguro de que deseas eliminar este ejercicio de la rutina? Esta acción no se puede deshacer.')
+    ) {
       return;
     }
     try {
@@ -281,7 +281,9 @@ export default function RoutineFormScreen(): React.JSX.Element {
                   }
                 ]}
               />
-              {nameError != null ? <Text style={[theme.type.label, { color: theme.colors.danger }]}>{nameError}</Text> : null}
+              {nameError != null ? (
+                <Text style={[theme.type.label, { color: theme.colors.danger }]}>{nameError}</Text>
+              ) : null}
             </View>
 
             <View
@@ -326,17 +328,24 @@ export default function RoutineFormScreen(): React.JSX.Element {
           </View>
 
           <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
-            <Text accessibilityRole="header" style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}>
+            <Text
+              accessibilityRole="header"
+              style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}
+            >
               Ejercicios disponibles
             </Text>
             {availableExercises.length === 0 ? (
               <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
-                No hay ejercicios en la biblioteca. Creá ejercicios desde la pestaña Ejercicios para poder componer una rutina.
+                No hay ejercicios en la biblioteca. Creá ejercicios desde la pestaña Ejercicios para poder componer una
+                rutina.
               </Text>
             ) : (
               <View style={styles.listContainer}>
                 {availableExercises.map((exercise) => (
-                  <View key={exercise.id} style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}>
+                  <View
+                    key={exercise.id}
+                    style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}
+                  >
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
@@ -352,7 +361,9 @@ export default function RoutineFormScreen(): React.JSX.Element {
                         }
                       ]}
                     >
-                      <Text style={[theme.type.bodyStrong, styles.rowTitle, { color: theme.colors.text }]}>{exercise.name}</Text>
+                      <Text style={[theme.type.bodyStrong, styles.rowTitle, { color: theme.colors.text }]}>
+                        {exercise.name}
+                      </Text>
                       <View style={styles.rowAction}>
                         <Ionicons name="add" size={18} color={theme.colors.text} />
                         <Text style={[theme.type.label, { color: theme.colors.text }]}>Añadir bloque</Text>
@@ -364,79 +375,84 @@ export default function RoutineFormScreen(): React.JSX.Element {
             )}
           </View>
 
-
           {/* The training sheet: numbered blocks on one bar rule. */}
           <View style={[styles.section, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
-            <Text accessibilityRole="header" style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}>
+            <Text
+              accessibilityRole="header"
+              style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}
+            >
               Bloques de la rutina
             </Text>
-          {selectedBlocks.length === 0 ? (
-            <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
-              Agregá ejercicios desde la lista superior. Podés repetir el mismo ejercicio en bloques independientes.
-            </Text>
-          ) : (
-            <View style={styles.listContainer}>
-              {selectedBlocks.map((block, index) => (
-                <View
-                  key={block.key}
-                  style={[styles.blockCard, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}
-                >
-                  <View style={styles.blockHeader}>
-                    <Text style={[theme.type.figure, styles.blockIndex, { color: theme.colors.text }]}>
-                      {String(index + 1).padStart(2, '0')}
-                    </Text>
-                    <View style={styles.blockMain}>
-                      <View style={styles.blockOrderRow}>
-                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Bloque</Text>
-                        <Text style={[theme.type.mono, { color: theme.colors.textMuted }]}>{index + 1}</Text>
+            {selectedBlocks.length === 0 ? (
+              <Text style={[theme.type.body, styles.sectionNote, { color: theme.colors.textMuted }]}>
+                Agregá ejercicios desde la lista superior. Podés repetir el mismo ejercicio en bloques independientes.
+              </Text>
+            ) : (
+              <View style={styles.listContainer}>
+                {selectedBlocks.map((block, index) => (
+                  <View
+                    key={block.key}
+                    style={[styles.blockCard, { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }]}
+                  >
+                    <View style={styles.blockHeader}>
+                      <Text style={[theme.type.figure, styles.blockIndex, { color: theme.colors.text }]}>
+                        {String(index + 1).padStart(2, '0')}
+                      </Text>
+                      <View style={styles.blockMain}>
+                        <View style={styles.blockOrderRow}>
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Bloque</Text>
+                          <Text style={[theme.type.mono, { color: theme.colors.textMuted }]}>{index + 1}</Text>
+                        </View>
+                        <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{block.exerciseName}</Text>
                       </View>
-                      <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>{block.exerciseName}</Text>
+                    </View>
+
+                    <View style={styles.blockActionsRow}>
+                      <InlineActionButton
+                        label="Subir"
+                        onPress={() => {
+                          handleMoveUp(index);
+                        }}
+                        disabled={index === 0}
+                      />
+                      <InlineActionButton
+                        label="Bajar"
+                        onPress={() => {
+                          handleMoveDown(index);
+                        }}
+                        disabled={index === selectedBlocks.length - 1}
+                      />
+                      <InlineActionButton
+                        label="Quitar"
+                        danger
+                        onPress={() => {
+                          handleRemoveExerciseFromRoutine(index);
+                        }}
+                      />
                     </View>
                   </View>
+                ))}
 
-                  <View style={styles.blockActionsRow}>
+                {isCreateMode ? null : (
+                  <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 8 }]}>
+                    \
                     <InlineActionButton
-                      label="Subir"
-                      onPress={() => {
-                        handleMoveUp(index);
-                      }}
-                      disabled={index === 0}
-                    />
-                    <InlineActionButton
-                      label="Bajar"
-                      onPress={() => {
-                        handleMoveDown(index);
-                      }}
-                      disabled={index === selectedBlocks.length - 1}
-                    />
-                    <InlineActionButton
-                      label="Quitar"
+                      label="Eliminar Ejercicio de la rutina"
                       danger
                       onPress={() => {
-                        handleRemoveExerciseFromRoutine(index);
+                        handleDeleteExercise(exerciseId);
                       }}
                     />
                   </View>
-                </View>
-              ))}
-
-            {isCreateMode ? null : (
-              <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 8 }]}>\
-                <InlineActionButton
-                  label="Eliminar Ejercicio de la rutina"
-                  danger
-                  onPress={() => {
-                    handleDeleteExercise(exerciseId);
-                  }}
-                />
+                )}
               </View>
             )}
-            </View>
-          )}
 
-          {exercisesError != null ? (
-            <Text style={[theme.type.label, styles.sectionNote, { color: theme.colors.danger }]}>{exercisesError}</Text>
-          ) : null}
+            {exercisesError != null ? (
+              <Text style={[theme.type.label, styles.sectionNote, { color: theme.colors.danger }]}>
+                {exercisesError}
+              </Text>
+            ) : null}
           </View>
 
           {saveStatus === 'success' ? (
@@ -449,7 +465,8 @@ export default function RoutineFormScreen(): React.JSX.Element {
 
           {/* Botón de eliminar rutina solo en modo edición */}
           {isCreateMode ? null : (
-            <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 12 }]}>\
+            <View style={[styles.blockActionsRow, { justifyContent: 'center', marginTop: 12 }]}>
+              \
               <InlineActionButton
                 label="Eliminar rutina"
                 danger
@@ -460,7 +477,9 @@ export default function RoutineFormScreen(): React.JSX.Element {
             </View>
           )}
 
-          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.</Text>
+          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+            El orden guardado se copiará igual cuando inicies una sesión desde esta rutina.
+          </Text>
 
           {saveStatus === 'error' && saveError != null ? (
             <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>{saveError}</Text>
@@ -505,7 +524,12 @@ type InlineActionButtonProps = {
 };
 
 /** Compact bordered control: ink for ordering, danger for removal. Never filled. */
-const InlineActionButton = ({ label, onPress, disabled = false, danger = false }: InlineActionButtonProps): React.JSX.Element => {
+const InlineActionButton = ({
+  label,
+  onPress,
+  disabled = false,
+  danger = false
+}: InlineActionButtonProps): React.JSX.Element => {
   const { theme } = useTheme();
   const tone = disabled ? theme.colors.textMuted : danger ? theme.colors.danger : theme.colors.text;
 

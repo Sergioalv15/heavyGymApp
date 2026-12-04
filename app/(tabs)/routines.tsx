@@ -70,9 +70,17 @@ export default function RoutinesTabScreen(): React.JSX.Element {
             />
           ) : (
             /* The list as a ruled sheet: one bar rule opens it, hairlines part the routines. */
-            <View style={[styles.listContainer, { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }]}>
+            <View
+              style={[
+                styles.listContainer,
+                { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }
+              ]}
+            >
               {routines.map((routine, index) => (
-                <View key={routine.id} style={{ borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }}>
+                <View
+                  key={routine.id}
+                  style={{ borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }}
+                >
                   <Link href={`/routines/${routine.id}`} asChild>
                     <Pressable
                       accessibilityRole="button"
@@ -111,7 +119,9 @@ export default function RoutinesTabScreen(): React.JSX.Element {
 
           <PrimaryButton
             label="Crear rutina"
-            onPress={() => { router.push('/routines/new'); }}
+            onPress={() => {
+              router.push('/routines/new');
+            }}
           />
         </>
       ) : null}
