@@ -22,6 +22,12 @@ type IdRow = {
   id: number;
 };
 
+type ActiveSessionSummaryRow = {
+  id: number;
+  routine_name_snapshot: string | null;
+  started_at: string;
+};
+
 type LastCompletedSessionRow = {
   id: number;
   completed_at: string;
@@ -206,6 +212,13 @@ export type WorkoutSessionRecord = {
   exercises: SessionExerciseRecord[];
 };
 
+/** Lightweight view of the running session (no exercises or sets) for the session bar. */
+export type ActiveSessionSummaryRecord = {
+  id: number;
+  routineName: string | null;
+  startedAt: string;
+};
+
 export type CompletedSessionSummaryRecord = {
   id: number;
   routineNameSnapshot: string | null;
@@ -278,7 +291,9 @@ const mapRoutineExerciseRow = (row: RoutineExerciseRow): RoutineExerciseRecord =
   position: row.position
 });
 
-const normalizeExerciseInput = (input: SaveExerciseInput): {
+const normalizeExerciseInput = (
+  input: SaveExerciseInput
+): {
   name: string;
   notes: string | null;
   muscleGroup: string | null;
@@ -294,7 +309,9 @@ const normalizeExerciseInput = (input: SaveExerciseInput): {
   };
 };
 
-const normalizeRoutineInput = (input: SaveRoutineInput): {
+const normalizeRoutineInput = (
+  input: SaveRoutineInput
+): {
   name: string;
   notes: string | null;
 } => {
@@ -372,23 +389,18 @@ const validateSetMetrics = (weight: number | null, reps: number | null, rir: num
 
 export const createGymRepository = (db: SQLiteDatabase) => {
   const getDashboardSummary = async (): Promise<DashboardSummary> => {
-    const [
-      exercisesCount,
-      routinesCount,
-      completedSessionsCount,
-      activeSession,
-      lastCompletedSession
-    ] = await Promise.all([
-      countFromTable(db, 'exercises'),
-      countFromTable(db, 'routines'),
-      db
-        .getFirstAsync<CountRow>("SELECT COUNT(*) AS count FROM workout_sessions WHERE status = 'completed';")
-        .then((row) => row?.count ?? 0),
-      db.getFirstAsync<IdRow>(
-        "SELECT id FROM workout_sessions WHERE status = 'active' ORDER BY started_at DESC LIMIT 1;"
-      ),
-      db.getFirstAsync<LastCompletedSessionRow>(
-        `SELECT
+    const [exercisesCount, routinesCount, completedSessionsCount, activeSession, lastCompletedSession] =
+      await Promise.all([
+        countFromTable(db, 'exercises'),
+        countFromTable(db, 'routines'),
+        db
+          .getFirstAsync<CountRow>("SELECT COUNT(*) AS count FROM workout_sessions WHERE status = 'completed';")
+          .then((row) => row?.count ?? 0),
+        db.getFirstAsync<IdRow>(
+          "SELECT id FROM workout_sessions WHERE status = 'active' ORDER BY started_at DESC LIMIT 1;"
+        ),
+        db.getFirstAsync<LastCompletedSessionRow>(
+          `SELECT
            id,
            completed_at,
            routine_name_snapshot
@@ -396,8 +408,8 @@ export const createGymRepository = (db: SQLiteDatabase) => {
          WHERE status = 'completed' AND completed_at IS NOT NULL
          ORDER BY completed_at DESC
          LIMIT 1;`
-      )
-    ]);
+        )
+      ]);
 
     return {
       exercisesCount,
@@ -779,6 +791,17 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     return getWorkoutSessionById(activeSession.id);
   };
 
+  /** Same session as getActiveWorkoutSession, but one read-only query without exercises or sets. */
+  const getActiveSessionSummary = async (): Promise<ActiveSessionSummaryRecord | null> => {
+    const row = await db.getFirstAsync<ActiveSessionSummaryRow>(
+      "SELECT id, routine_name_snapshot, started_at FROM workout_sessions WHERE status = 'active' ORDER BY started_at DESC LIMIT 1;"
+    );
+    if (row == null) {
+      return null;
+    }
+    return { id: row.id, routineName: row.routine_name_snapshot, startedAt: row.started_at };
+  };
+
   const listCompletedSessions = async (): Promise<CompletedSessionSummaryRecord[]> => {
     const rows = await db.getAllAsync<CompletedSessionSummaryRow>(
       `SELECT
@@ -1039,23 +1062,29 @@ export const createGymRepository = (db: SQLiteDatabase) => {
         throw new Error('El ejercicio no existe.');
       }
 
-      const inProgressSessions = await db.getFirstAsync<{ id: number }>(`
+      const inProgressSessions = await db.getFirstAsync<{ id: number }>(
+        `
         SELECT se.id
         FROM session_exercises se
         INNER JOIN workout_sessions ws ON ws.id = se.session_id
         WHERE se.exercise_id = ? AND ws.status = 'active'
-      `, exerciseId);
+      `,
+        exerciseId
+      );
 
       if (inProgressSessions != null) {
         throw new Error('No se puede eliminar un ejercicio que está en una sesión activa.');
       }
 
-      const referencingRoutines = await db.getFirstAsync<{ id: number }>(`
+      const referencingRoutines = await db.getFirstAsync<{ id: number }>(
+        `
         SELECT re.routine_id
         FROM routine_exercises re
         WHERE re.exercise_id = ?
         LIMIT 1
-      `, exerciseId);
+      `,
+        exerciseId
+      );
 
       if (referencingRoutines != null) {
         throw new Error('No se puede eliminar un ejercicio usado por rutinas.');
@@ -1121,6 +1150,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     deleteRoutine,
     deleteSet,
     finishWorkoutSession,
+    getActiveSessionSummary,
     getActiveWorkoutSession,
     getWorkoutSessionById,
     getDashboardSummary,

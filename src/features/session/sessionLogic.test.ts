@@ -5,6 +5,7 @@ import {
   formatFinishSummary,
   formatVolumeKg,
   isDraftDirty,
+  isHeaderInView,
   isSetCompleted,
   mergeSessionRecords,
   parseSetDraft,
@@ -216,5 +217,22 @@ describe('formatFinishSummary', () => {
 
   it('is just the confirmation without completed sets', () => {
     expect(formatFinishSummary({ totalSets: 3, completedSets: 0, volumeKg: 0 })).toBe('Entrenamiento finalizado');
+  });
+});
+
+describe('isHeaderInView', () => {
+  it('is true while any part of the header is above the scroll offset', () => {
+    expect(isHeaderInView(0, 120)).toBe(true);
+    expect(isHeaderInView(119.5, 120)).toBe(true);
+  });
+
+  it('is false once the header has scrolled fully out of view', () => {
+    expect(isHeaderInView(120, 120)).toBe(false);
+    expect(isHeaderInView(800, 120)).toBe(false);
+  });
+
+  it('treats an unmeasured header (Infinity) and overscroll (negative offset) as visible', () => {
+    expect(isHeaderInView(5000, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(isHeaderInView(-40, 120)).toBe(true);
   });
 });

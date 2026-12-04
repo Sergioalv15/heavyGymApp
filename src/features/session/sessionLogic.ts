@@ -231,3 +231,12 @@ export const formatFinishSummary = (summary: SessionSummary): string => {
   }
   return parts.join(' · ');
 };
+
+/**
+ * True while any part of a list header of height `headerBottom` is on screen at scroll `offset`. Runs on the UI
+ * thread (scroll reaction), hence the worklet directive. An unmeasured header (Infinity) counts as visible.
+ */
+export const isHeaderInView = (offset: number, headerBottom: number): boolean => {
+  'worklet';
+  return offset < headerBottom;
+};

@@ -3,21 +3,17 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { createGymRepository } from '@/src/db/gymRepository';
+import { createGymRepository, type ActiveSessionSummaryRecord } from '@/src/db/gymRepository';
 
 /** The fields the session bar needs from the running workout. */
-export type ActiveSessionSummary = {
-  id: number;
-  routineName: string | null;
-  startedAt: string;
-};
+export type ActiveSessionSummary = ActiveSessionSummaryRecord;
 
 const sameSession = (a: ActiveSessionSummary | null, b: ActiveSessionSummary | null): boolean =>
   a === b ||
   (a != null && b != null && a.id === b.id && a.routineName === b.routineName && a.startedAt === b.startedAt);
 
 /**
- * The running workout session (or null), read through repository.getActiveWorkoutSession.
+ * The running workout session (or null), read through repository.getActiveSessionSummary (one query, no sets).
  * Refreshes when the hosting navigator gains focus, when `refreshKey` changes (e.g. the focused tab) and when the
  * app returns to the foreground. A failed read keeps the last known value.
  */
@@ -38,10 +34,8 @@ export const useActiveSession = (
 
   const refresh = useCallback(async () => {
     try {
-      const active = await repository.getActiveWorkoutSession();
+      const next = await repository.getActiveSessionSummary();
       if (!mounted.current) return;
-      const next: ActiveSessionSummary | null =
-        active == null ? null : { id: active.id, routineName: active.routineNameSnapshot, startedAt: active.startedAt };
       setSession((previous) => (sameSession(previous, next) ? previous : next));
     } catch {
       // Keep the last known session; the next focus or foreground retries.

@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useRef, useState } from 'react';
-import { StyleSheet, View, type TextInput } from 'react-native';
+import { Pressable, StyleSheet, View, type TextInput } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import type { WorkoutSetRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
-import { IconButton, NumericField, PressableScale, Text } from '@/src/ui';
+import { IconButton, NumericField, Text } from '@/src/ui';
 
 import { draftFromSet, isDraftDirty, isSetCompleted, type SetDraft } from './sessionLogic';
 
@@ -81,9 +81,11 @@ export const SessionSetRow = memo(function SessionSetRow({
 
   const rowBackground = completed ? c.accentSubtle : focused ? c.surface : 'transparent';
 
+  // ReanimatedSwipeable mounts its actions with every row (hidden at opacity 0), so the action is a plain Pressable
+  // with opacity feedback: no per-row shared value or animated-style mapper.
   const renderRightActions = useCallback(
     (_progress: unknown, _translation: unknown, methods: SwipeableMethods) => (
-      <PressableScale
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel="Eliminar"
         accessibilityHint={`Elimina la serie ${set.setIndex}`}
@@ -91,16 +93,21 @@ export const SessionSetRow = memo(function SessionSetRow({
           methods.close();
           onDelete(set.id);
         }}
-        style={[
+        style={({ pressed }) => [
           styles.deleteAction,
-          { backgroundColor: c.surfaceRaised, borderRadius: theme.radius.control, marginLeft: theme.space.xs }
+          {
+            backgroundColor: c.surfaceRaised,
+            borderRadius: theme.radius.control,
+            marginLeft: theme.space.xs,
+            opacity: pressed ? theme.motion.press.opacity : 1
+          }
         ]}
       >
         <Ionicons name="trash-outline" size={theme.size.icon.sm} color={c.danger} />
         <Text variant="caption" tone="danger">
           Eliminar
         </Text>
-      </PressableScale>
+      </Pressable>
     ),
     [
       c.danger,
@@ -108,6 +115,7 @@ export const SessionSetRow = memo(function SessionSetRow({
       onDelete,
       set.id,
       set.setIndex,
+      theme.motion.press.opacity,
       theme.radius.control,
       theme.size.icon.sm,
       theme.space.xs

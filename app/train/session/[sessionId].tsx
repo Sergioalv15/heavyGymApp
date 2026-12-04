@@ -2,28 +2,22 @@ import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'ex
 import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  StyleSheet,
-  View,
-  type FlatList,
-  type ListRenderItem,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent
-} from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import { AccessibilityInfo, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useScrollOffset,
+  useSharedValue
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import {
-  createGymRepository,
-  type SessionExerciseRecord,
-  type WorkoutSessionRecord,
-  type WorkoutSetRecord
-} from '@/src/db/gymRepository';
+import { createGymRepository, type WorkoutSessionRecord, type WorkoutSetRecord } from '@/src/db/gymRepository';
 import {
   formatFinishSummary,
   isDraftDirty,
+  isHeaderInView,
   isSetCompleted,
   mergeSessionRecords,
   parseSetDraft,
@@ -40,7 +34,6 @@ import {
 import { useTheme } from '@/src/theme';
 import {
   Button,
-  easing,
   EmptyState,
   ErrorState,
   Screen,
@@ -103,8 +96,13 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const pendingDeletesRef = useRef(new Set<number>());
   /** Database writes run one at a time (the repository uses exclusive transactions). */
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
-  const listRef = useRef<FlatList<SessionExerciseRecord>>(null);
-  const scrollOffsetRef = useRef(0);
+  /** Scroll offset tracked on the UI thread (no JS onScroll events). */
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollOffset = useScrollOffset(scrollRef);
+  /** Header height; Infinity until measured so the timer ticks from the start. */
+  const headerBottom = useSharedValue(Number.POSITIVE_INFINITY);
+  /** False while the header (and its timer) is scrolled out of view: the timer stops re-rendering then. */
+  const [headerVisible, setHeaderVisible] = useState(true);
 
   const applySession = useCallback((update: (current: WorkoutSessionRecord | null) => WorkoutSessionRecord | null) => {
     const next = update(sessionRef.current);
@@ -336,46 +334,27 @@ export default function SessionDetailScreen(): React.JSX.Element {
 
   const scrollBy = useCallback(
     (dy: number) => {
-      listRef.current?.scrollToOffset({ offset: scrollOffsetRef.current + dy, animated: !reducedMotion });
+      scrollRef.current?.scrollTo({ y: scrollOffset.get() + dy, animated: !reducedMotion });
     },
-    [reducedMotion]
+    [reducedMotion, scrollOffset, scrollRef]
   );
   const { keyboardVisible, ensureFocusedVisible } = useKeyboardFocus(scrollBy);
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-  }, []);
+
+  // Runs on the UI thread per scroll event; crosses to JS only when the header enters or leaves the viewport.
+  useAnimatedReaction(
+    () => isHeaderInView(scrollOffset.get(), headerBottom.get()),
+    (visible, previous) => {
+      if (visible !== previous) scheduleOnRN(setHeaderVisible, visible);
+    }
+  );
+  const handleHeaderLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      headerBottom.set(event.nativeEvent.layout.height);
+    },
+    [headerBottom]
+  );
 
   const readOnly = session == null || session.status !== 'active' || finishing;
-
-  const renderItem: ListRenderItem<SessionExerciseRecord> = useCallback(
-    ({ item }) => (
-      <SessionExerciseSection
-        exercise={item}
-        readOnly={readOnly}
-        collapsed={collapsed.has(item.id)}
-        adding={addingExerciseId === item.id}
-        onToggle={handleToggle}
-        onAddSet={onAddSet}
-        getDraft={getDraft}
-        onDraftChange={handleDraftChange}
-        onComplete={onComplete}
-        onDelete={onDelete}
-        onFieldFocus={ensureFocusedVisible}
-      />
-    ),
-    [
-      addingExerciseId,
-      collapsed,
-      ensureFocusedVisible,
-      getDraft,
-      handleDraftChange,
-      handleToggle,
-      onAddSet,
-      onComplete,
-      onDelete,
-      readOnly
-    ]
-  );
 
   const summary = useMemo(() => (session == null ? null : summarizeSession(session)), [session]);
   const showFinishBar = session != null && session.status === 'active' && !keyboardVisible;
@@ -414,34 +393,56 @@ export default function SessionDetailScreen(): React.JSX.Element {
 
   return (
     <Screen testID="session-detail-screen" scroll={false} padded={false} keyboardVerticalOffset={keyboardOffset}>
-      <Animated.FlatList
-        ref={listRef}
-        data={session.exercises}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={renderItem}
-        extraData={renderItem}
-        {...(reducedMotion ? {} : { itemLayoutAnimation: LinearTransition.duration(200).easing(easing.standard) })}
-        ListHeaderComponent={<SessionHeader session={session} />}
-        ListEmptyComponent={
-          <EmptyState
-            icon="barbell-outline"
-            title="Esta sesión no tiene ejercicios"
-            description={
-              session.status === 'active'
-                ? 'No hay series para registrar. Podés finalizarla cuando quieras.'
-                : 'No se registraron ejercicios en esta sesión.'
-            }
+      {/*
+        A plain ScrollView, not a FlatList: a session holds a handful of exercises, so every section mounts once and
+        stays mounted (no windowing bookkeeping on each scroll event, no cells mounting mid-scroll). Rows mounted with
+        the list skip their entering fade; only later add/remove/expand animates.
+      */}
+      <LayoutAnimationConfig skipEntering>
+        <Animated.ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ paddingBottom: showFinishBar ? theme.space.md : insets.bottom + theme.space.xxl }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        >
+          <SessionHeader
+            routineName={session.routineNameSnapshot}
+            status={session.status}
+            startedAt={session.startedAt}
+            completedAt={session.completedAt}
+            timerVisible={headerVisible}
+            onLayout={handleHeaderLayout}
           />
-        }
-        contentContainerStyle={{ paddingBottom: showFinishBar ? theme.space.md : insets.bottom + theme.space.xxl }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        onScroll={handleScroll}
-        scrollEventThrottle={32}
-        initialNumToRender={4}
-        windowSize={7}
-        removeClippedSubviews={false}
-      />
+          {session.exercises.length === 0 ? (
+            <EmptyState
+              icon="barbell-outline"
+              title="Esta sesión no tiene ejercicios"
+              description={
+                session.status === 'active'
+                  ? 'No hay series para registrar. Podés finalizarla cuando quieras.'
+                  : 'No se registraron ejercicios en esta sesión.'
+              }
+            />
+          ) : (
+            session.exercises.map((exercise) => (
+              <SessionExerciseSection
+                key={exercise.id}
+                exercise={exercise}
+                readOnly={readOnly}
+                collapsed={collapsed.has(exercise.id)}
+                adding={addingExerciseId === exercise.id}
+                onToggle={handleToggle}
+                onAddSet={onAddSet}
+                getDraft={getDraft}
+                onDraftChange={handleDraftChange}
+                onComplete={onComplete}
+                onDelete={onDelete}
+                onFieldFocus={ensureFocusedVisible}
+              />
+            ))
+          )}
+        </Animated.ScrollView>
+      </LayoutAnimationConfig>
 
       {showFinishBar ? (
         <View
@@ -484,13 +485,34 @@ export default function SessionDetailScreen(): React.JSX.Element {
   );
 }
 
-/** Routine name, live (or final) duration and the session facts. Only <ElapsedTimer> ticks. */
-const SessionHeader = memo(function SessionHeader({ session }: { session: WorkoutSessionRecord }): React.JSX.Element {
+type SessionHeaderProps = {
+  routineName: string | null;
+  status: WorkoutSessionRecord['status'];
+  startedAt: string;
+  completedAt: string | null;
+  /** The header is on screen; the live timer only ticks then. */
+  timerVisible: boolean;
+  onLayout: (event: LayoutChangeEvent) => void;
+};
+
+/**
+ * Routine name, live (or final) duration and the session facts. Primitive props keep it from re-rendering when a
+ * set changes. Only <ElapsedTimer> ticks.
+ */
+const SessionHeader = memo(function SessionHeader({
+  routineName,
+  status,
+  startedAt,
+  completedAt,
+  timerVisible,
+  onLayout
+}: SessionHeaderProps): React.JSX.Element {
   const { theme } = useTheme();
-  const active = session.status === 'active';
+  const active = status === 'active';
 
   return (
     <View
+      onLayout={onLayout}
       style={{
         paddingHorizontal: theme.space.gutter,
         paddingTop: theme.space.md,
@@ -499,18 +521,14 @@ const SessionHeader = memo(function SessionHeader({ session }: { session: Workou
       }}
     >
       <Text variant="title1" accessibilityRole="header">
-        {session.routineNameSnapshot ?? 'Sesión sin rutina'}
+        {routineName ?? 'Sesión sin rutina'}
       </Text>
       <View style={[styles.metaRow, { gap: theme.space.xs }]}>
         {active ? (
-          <ElapsedTimer startedAt={session.startedAt} />
+          <ElapsedTimer startedAt={startedAt} visible={timerVisible} />
         ) : (
           <Text variant="title2" tabular tone="secondary">
-            {formatElapsed(
-              session.completedAt != null
-                ? elapsedSecondsSince(session.startedAt, new Date(session.completedAt).getTime())
-                : 0
-            )}
+            {formatElapsed(completedAt != null ? elapsedSecondsSince(startedAt, new Date(completedAt).getTime()) : 0)}
           </Text>
         )}
         <View
@@ -521,17 +539,26 @@ const SessionHeader = memo(function SessionHeader({ session }: { session: Workou
         </Text>
       </View>
       <Text variant="footnote" tone="secondary" tabular>
-        Inicio: {formatDateTime(session.startedAt)}
-        {session.completedAt != null ? ` · Fin: ${formatDateTime(session.completedAt)}` : ''}
+        Inicio: {formatDateTime(startedAt)}
+        {completedAt != null ? ` · Fin: ${formatDateTime(completedAt)}` : ''}
       </Text>
     </View>
   );
 });
 
-/** The only component that re-renders every second; pauses when the screen loses focus or the app backgrounds. */
-const ElapsedTimer = memo(function ElapsedTimer({ startedAt }: { startedAt: string }): React.JSX.Element {
+/**
+ * The only component that re-renders every second; pauses while scrolled out of view, when the screen loses focus
+ * or the app backgrounds, and catches up immediately when shown again.
+ */
+const ElapsedTimer = memo(function ElapsedTimer({
+  startedAt,
+  visible
+}: {
+  startedAt: string;
+  visible: boolean;
+}): React.JSX.Element {
   const focused = useIsFocused();
-  const elapsed = formatElapsed(useElapsedSeconds(startedAt, focused));
+  const elapsed = formatElapsed(useElapsedSeconds(startedAt, focused && visible));
   return (
     <Text variant="title2" tabular tone="accent" accessibilityLabel={`Tiempo transcurrido ${elapsed}`}>
       {elapsed}

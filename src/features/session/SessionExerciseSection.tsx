@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import type { SessionExerciseRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
@@ -11,6 +11,17 @@ import { isSetCompleted, type SetDraft } from './sessionLogic';
 import { SessionSetRow, SET_TABLE } from './SessionSetRow';
 
 const DURATION = 200;
+
+/**
+ * Builders created once: a new builder object per render makes every Animated.View re-register its layout/exiting
+ * animation natively (Reanimated compares the prop by identity in componentDidUpdate).
+ */
+const ENTERING = FadeIn.duration(DURATION).easing(easing.standard);
+const EXITING = FadeOut.duration(DURATION).easing(easing.exit);
+const LAYOUT = LinearTransition.duration(DURATION).easing(easing.standard);
+const MOTION = { entering: ENTERING, exiting: EXITING, layout: LAYOUT } as const;
+const NO_MOTION = {} as const;
+const SECTION_MOTION = { layout: LAYOUT } as const;
 
 export type SessionExerciseSectionProps = {
   exercise: SessionExerciseRecord;
@@ -69,16 +80,14 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
   const reducedMotion = useReducedMotion();
   const done = exercise.sets.filter(isSetCompleted).length;
   const total = exercise.sets.length;
-  const motionProps = reducedMotion
-    ? {}
-    : {
-        entering: FadeIn.duration(DURATION).easing(easing.standard),
-        exiting: FadeOut.duration(DURATION).easing(easing.exit),
-        layout: LinearTransition.duration(DURATION).easing(easing.standard)
-      };
+  const motionProps = reducedMotion ? NO_MOTION : MOTION;
 
   return (
-    <View style={{ paddingHorizontal: theme.space.gutter, paddingBottom: theme.space.xl }}>
+    // The section slides when a sibling above grows/shrinks (add/remove set, expand/collapse); it never fades on mount.
+    <Animated.View
+      {...(reducedMotion ? NO_MOTION : SECTION_MOTION)}
+      style={{ paddingHorizontal: theme.space.gutter, paddingBottom: theme.space.xl }}
+    >
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={`${exercise.exerciseNameSnapshot}, ${done} de ${total} series`}
@@ -111,19 +120,23 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
           ) : (
             <>
               <SetTableHeader />
-              {exercise.sets.map((set) => (
-                <Animated.View key={set.id} {...motionProps}>
-                  <SessionSetRow
-                    set={set}
-                    readOnly={readOnly}
-                    getDraft={getDraft}
-                    onDraftChange={onDraftChange}
-                    onComplete={onComplete}
-                    onDelete={onDelete}
-                    onFieldFocus={onFieldFocus}
-                  />
-                </Animated.View>
-              ))}
+              {/* Rows mounted together with the table (screen mount, expand) skip their own fade; sets added later
+                  still fade in, and removed sets fade out. */}
+              <LayoutAnimationConfig skipEntering>
+                {exercise.sets.map((set) => (
+                  <Animated.View key={set.id} {...motionProps}>
+                    <SessionSetRow
+                      set={set}
+                      readOnly={readOnly}
+                      getDraft={getDraft}
+                      onDraftChange={onDraftChange}
+                      onComplete={onComplete}
+                      onDelete={onDelete}
+                      onFieldFocus={onFieldFocus}
+                    />
+                  </Animated.View>
+                ))}
+              </LayoutAnimationConfig>
             </>
           )}
           {readOnly ? null : (
@@ -141,7 +154,7 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
           )}
         </Animated.View>
       )}
-    </View>
+    </Animated.View>
   );
 });
 
