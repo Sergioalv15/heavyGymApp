@@ -18,7 +18,7 @@ Branch `feat/hallmark-redesign`, based on `wip/pre-hallmark` (bbdc034). Theme de
 
 - T1 — S1-S3, S5-S8 — System: fonts (expo-font + Google fonts), theme tokens light/dark, AppUi primitives, tab bar + stack chrome, ThemeToggle, ErrorBoundary — inline — commit: 2fd732d
 - T2 — S1, S5-S7 — Screens: Inicio `app/(tabs)/index.tsx`, Ajustes `app/settings.tsx` — commit: (this commit)
-- T3 — S1, S5-S7 — Screens: Ejercicios `app/(tabs)/exercises/index.tsx`, `app/exercises/browser.tsx`, `app/exercises/[exerciseId].tsx` — commit: _pending_
+- T3 — S1, S5-S7 — Screens: Ejercicios `app/(tabs)/exercises/index.tsx`, `app/exercises/browser.tsx`, `app/exercises/[exerciseId].tsx` — commit: (feat(ui): redesign Ejercicios)
 - T4 — S1, S5-S7 — Screens: Rutinas `app/(tabs)/routines.tsx`, `app/routines/[routineId].tsx` — commit: _pending_
 - T5 — S1, S5-S7 — Screens: Entrenar `app/(tabs)/train.tsx`, `app/train/session/[sessionId].tsx` — commit: _pending_
 - T6 — S1, S5-S7 — Screens: Historial `app/(tabs)/history/index.tsx`, `app/history/[sessionId].tsx` — commit: _pending_

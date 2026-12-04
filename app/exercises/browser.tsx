@@ -1,14 +1,17 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, Screen } from '@/src/components/AppUi';
+import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { getMuscleGroupLabel, MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
 import { createGymRepository, type ExerciseRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 
 type ReturnTo = 'tab' | 'browser';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 const resolveReturnTo = (value: string | string[] | undefined): ReturnTo => {
   if (value === 'browser') {
@@ -35,6 +38,7 @@ export default function ExerciseBrowserScreen(): React.JSX.Element {
   const [selectedGroup, setSelectedGroup] = useState<MuscleGroupValue | 'all'>('all');
   const [items, setItems] = useState<ExerciseRecord[]>([]);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [queryFocused, setQueryFocused] = useState(false);
 
   const loadExercises = useCallback(async () => {
     try {
@@ -58,20 +62,43 @@ export default function ExerciseBrowserScreen(): React.JSX.Element {
 
   return (
     <Screen testID="exercise-browser-screen">
-      <Card title="Explorar biblioteca">
-        <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>Buscá por nombre o filtrá por grupo muscular.</Text>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+          Explorar biblioteca
+        </Text>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>
+          Buscá por nombre o filtrá por grupo muscular.
+        </Text>
+      </View>
+
+      {/* Filter bar: input, group chips and actions under one bar rule. */}
+      <View
+        style={[
+          styles.filterBar,
+          { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar, paddingTop: theme.spacing.md }
+        ]}
+      >
         <TextInput
           accessibilityLabel="Buscar ejercicio por nombre"
           placeholder="Buscar por nombre"
           placeholderTextColor={theme.colors.textMuted}
           value={query}
           onChangeText={setQuery}
+          onFocus={() => {
+            setQueryFocused(true);
+          }}
+          onBlur={() => {
+            setQueryFocused(false);
+          }}
           style={[
             styles.input,
+            theme.type.body,
             {
               color: theme.colors.text,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.background
+              borderColor: queryFocused ? theme.colors.focus : theme.colors.border,
+              borderWidth: theme.rules.hair,
+              borderRadius: theme.radius.sm,
+              backgroundColor: theme.colors.surface
             }
           ]}
         />
@@ -97,44 +124,27 @@ export default function ExerciseBrowserScreen(): React.JSX.Element {
         </ScrollView>
 
         <View style={styles.topActionsRow}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              void loadExercises();
-            }}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              {
-                backgroundColor: theme.colors.surfaceMuted,
-                opacity: pressed ? 0.6 : 1
-              }
-            ]}
-          >
-            <Text style={[styles.secondaryButtonText, { color: theme.colors.text }]}>Buscar</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              router.push('/exercises/new?returnTo=browser');
-            }}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: theme.colors.primary,
-                opacity: pressed ? 0.6 : 1
-              }
-            ]}
-          >
-            <Text style={[styles.primaryButtonText, { color: theme.colors.onPrimary }]}>Crear ejercicio</Text>
-          </Pressable>
+          <View style={styles.secondaryAction}>
+            <SecondaryButton
+              label="Buscar"
+              onPress={() => {
+                void loadExercises();
+              }}
+            />
+          </View>
+          <View style={styles.primaryAction}>
+            <PrimaryButton
+              label="Crear ejercicio"
+              onPress={() => {
+                router.push('/exercises/new?returnTo=browser');
+              }}
+            />
+          </View>
         </View>
-      </Card>
+      </View>
 
       {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>Cargando ejercicios...</Text>
-        </Card>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando ejercicios...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -159,47 +169,60 @@ export default function ExerciseBrowserScreen(): React.JSX.Element {
         />
       ) : null}
 
+      {/* Signature: the library as a ruled ledger, one hairline per exercise. */}
       {status === 'success' && items.length > 0 ? (
-        <View style={styles.listContainer}>
-          {items.map((exercise) => (
-            <Pressable
+        <View
+          style={{
+            borderTopColor: theme.colors.ruleStrong,
+            borderTopWidth: theme.rules.bar,
+            borderBottomColor: theme.colors.ruleStrong,
+            borderBottomWidth: theme.rules.bar
+          }}
+        >
+          {items.map((exercise, index) => (
+            <View
               key={exercise.id}
-              accessibilityRole="button"
-              onPress={() => {
-                router.push(`/exercises/${exercise.id}?returnTo=browser`);
-              }}
-              style={({ pressed }) => [
-                styles.exerciseItem,
-                { opacity: pressed ? 0.6 : 1 }
-              ]}
+              style={{ borderTopColor: theme.colors.rule, borderTopWidth: index === 0 ? 0 : theme.rules.hair }}
             >
-              <Text style={[styles.exerciseName, { color: theme.colors.text }]}>{exercise.name}</Text>
-              <Text style={[styles.exerciseMeta, { color: theme.colors.textMuted }]}>
-                {getMuscleGroupLabel(exercise.muscleGroup)}
-              </Text>
-              <Text style={[styles.exerciseNotes, { color: theme.colors.textMuted }]}>
-                {exercise.notes != null && exercise.notes.trim().length > 0 ? exercise.notes : 'Sin notas'}
-              </Text>
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  router.push(`/exercises/${exercise.id}?returnTo=browser`);
+                }}
+                style={({ pressed, focused }: PressState) => [
+                  styles.exerciseItem,
+                  {
+                    borderRadius: theme.radius.sm,
+                    borderWidth: theme.rules.bar,
+                    borderColor: focused === true ? theme.colors.focus : 'transparent',
+                    backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+                  }
+                ]}
+              >
+                <View style={styles.exerciseMain}>
+                  <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]} numberOfLines={1}>
+                    {exercise.name}
+                  </Text>
+                  <Text style={[theme.type.label, { color: theme.colors.textMuted }]} numberOfLines={2}>
+                    {exercise.notes != null && exercise.notes.trim().length > 0 ? exercise.notes : 'Sin notas'}
+                  </Text>
+                </View>
+                <Text style={[theme.type.label, styles.exerciseMeta, { color: theme.colors.text }]} numberOfLines={1}>
+                  {getMuscleGroupLabel(exercise.muscleGroup)}
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+              </Pressable>
+            </View>
           ))}
         </View>
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
+      <SecondaryButton
+        label="Volver"
         onPress={() => {
           router.replace(resolveBackPath(returnTo));
         }}
-        style={({ pressed }) => [
-          styles.backButton,
-          {
-            backgroundColor: theme.colors.surfaceMuted,
-            opacity: pressed ? 0.6 : 1
-          }
-        ]}
-      >
-        <Text style={[styles.backButtonText, { color: theme.colors.text }]}>Volver</Text>
-      </Pressable>
+      />
     </Screen>
   );
 }
@@ -217,97 +240,101 @@ const FilterChip = ({ label, active, onPress }: FilterChipProps): React.JSX.Elem
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, focused }: PressState) => [
         styles.filterChip,
         {
-          borderColor: active ? theme.colors.primary : theme.colors.border,
-          backgroundColor: active ? theme.colors.surfaceMuted : theme.colors.surface,
-          opacity: pressed ? 0.85 : 1
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.hair,
+          borderColor: focused === true ? theme.colors.focus : active ? theme.colors.onPrimary : theme.colors.border,
+          backgroundColor: active ? theme.colors.primary : pressed ? theme.colors.surfaceMuted : 'transparent'
         }
       ]}
     >
-      <Text style={[styles.filterChipText, { color: active ? theme.colors.primary : theme.colors.textMuted }]}>{label}</Text>
+      <Text style={[theme.type.label, { color: active ? theme.colors.onPrimary : theme.colors.text }]}>{label}</Text>
+    </Pressable>
+  );
+};
+
+type SecondaryButtonProps = {
+  label: string;
+  onPress: () => void;
+};
+
+/** The second control of the pair: bordered 2px in ink, display caps. */
+const SecondaryButton = ({ label, onPress }: SecondaryButtonProps): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed, focused }: PressState) => [
+        styles.secondaryButton,
+        {
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.bar,
+          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+        }
+      ]}
+    >
+      <Text style={[theme.type.button, { color: theme.colors.text }]}>{label}</Text>
     </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
-  helperText: {
-    fontSize: 14,
-    lineHeight: 20
+  header: {
+    gap: 4,
+    paddingTop: 8
+  },
+  filterBar: {
+    gap: 12
   },
   input: {
-    minHeight: 46,
-    borderWidth: 1,
-    borderRadius: 12,
+    minHeight: 44,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16
+    paddingVertical: 10
   },
   filterRow: {
     gap: 6,
     paddingRight: 8
   },
   filterChip: {
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6
-  },
-  filterChipText: {
-    fontSize: 13,
-    fontWeight: '600'
+    paddingHorizontal: 12
   },
   topActionsRow: {
     flexDirection: 'row',
     gap: 8
   },
+  secondaryAction: {
+    flex: 1
+  },
+  primaryAction: {
+    flex: 1.4
+  },
   secondaryButton: {
-    flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     alignItems: 'center',
-    justifyContent: 'center'
-  },
-  secondaryButtonText: {
-    fontSize: 15,
-    fontWeight: '600'
-  },
-  primaryButton: {
-    flex: 1.4,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  primaryButtonText: {
-    fontSize: 15,
-    fontWeight: '600'
-  },
-  listContainer: {
-    gap: 6
+    justifyContent: 'center',
+    paddingHorizontal: 16
   },
   exerciseItem: {
-    paddingVertical: 8,
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 8
+  },
+  exerciseMain: {
+    flex: 1,
     gap: 2
   },
-  exerciseName: {
-    fontSize: 15,
-    fontWeight: '600'
-  },
   exerciseMeta: {
-    fontSize: 13,
-    fontWeight: '500'
-  },
-  exerciseNotes: {
-    fontSize: 13,
-    lineHeight: 19
-  },
-  backButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  backButtonText: {
-    fontSize: 15,
-    fontWeight: '600'
+    maxWidth: '38%',
+    textAlign: 'right'
   }
 });

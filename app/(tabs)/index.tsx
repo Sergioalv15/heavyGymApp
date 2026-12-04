@@ -131,7 +131,12 @@ export default function HomeScreen(): React.JSX.Element {
         <>
           {/* Signature: today's figures under the bar rule, parted by hairlines. */}
           <Section title="Tu estado actual">
-            <View style={[styles.figureGrid, { borderBottomColor: theme.colors.ruleStrong, borderBottomWidth: theme.rules.bar }]}>
+            <View
+              style={[
+                styles.figureGrid,
+                { borderBottomColor: theme.colors.ruleStrong, borderBottomWidth: theme.rules.bar }
+              ]}
+            >
               <View style={styles.figureRow}>
                 <FigureCell
                   label="Pasos hoy"
@@ -308,7 +313,13 @@ type FigureCellProps = {
   highlighted?: boolean;
 };
 
-const FigureCell = ({ label, value, first = false, wide = false, highlighted = false }: FigureCellProps): React.JSX.Element => {
+const FigureCell = ({
+  label,
+  value,
+  first = false,
+  wide = false,
+  highlighted = false
+}: FigureCellProps): React.JSX.Element => {
   const { theme } = useTheme();
 
   return (
@@ -377,23 +388,23 @@ const QuickLink = ({ href, label }: QuickLinkProps): React.JSX.Element => {
 
   return (
     <View style={{ borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }}>
-    <Link href={href} asChild>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed, focused }: PressState) => [
-          styles.quickLink,
-          {
-            borderRadius: theme.radius.sm,
-            borderWidth: theme.rules.bar,
-            borderColor: focused === true ? theme.colors.focus : 'transparent',
-            backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
-          }
-        ]}
-      >
-        <Text style={[theme.type.bodyStrong, styles.quickLinkText, { color: theme.colors.text }]}>{label}</Text>
-        <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-      </Pressable>
-    </Link>
+      <Link href={href} asChild>
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed, focused }: PressState) => [
+            styles.quickLink,
+            {
+              borderRadius: theme.radius.sm,
+              borderWidth: theme.rules.bar,
+              borderColor: focused === true ? theme.colors.focus : 'transparent',
+              backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+            }
+          ]}
+        >
+          <Text style={[theme.type.bodyStrong, styles.quickLinkText, { color: theme.colors.text }]}>{label}</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+        </Pressable>
+      </Link>
     </View>
   );
 };

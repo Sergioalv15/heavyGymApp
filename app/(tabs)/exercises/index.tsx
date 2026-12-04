@@ -1,11 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState, type PropsWithChildren } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, PrimaryButton, Screen, SectionTitle } from '@/src/components/AppUi';
+import { EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { createGymRepository } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+
+type PressState = { pressed: boolean; focused?: boolean };
 
 export default function ExercisesTabScreen(): React.JSX.Element {
   const db = useSQLiteContext();
@@ -36,12 +38,12 @@ export default function ExercisesTabScreen(): React.JSX.Element {
   return (
     <Screen testID="exercises-tab-screen">
       <View style={styles.spacer} />
-      <SectionTitle>Biblioteca de ejercicios</SectionTitle>
+      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+        Biblioteca de ejercicios
+      </Text>
 
       {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.bodyText, { color: theme.colors.textMuted }]}>Cargando resumen de ejercicios...</Text>
-        </Card>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando resumen de ejercicios...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -57,11 +59,17 @@ export default function ExercisesTabScreen(): React.JSX.Element {
 
       {status === 'success' ? (
         <>
-          <SectionTitle>Resumen</SectionTitle>
-          <View style={styles.resumeBody}>
-            <Text style={[styles.countText, { color: theme.colors.text }]}>{exercisesCount}</Text>
-            <Text style={[styles.bodyText, { color: theme.colors.textMuted }]}>ejercicios guardados</Text>
-          </View>
+          <Section title="Resumen">
+            <View
+              style={[
+                styles.resumeBody,
+                { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }
+              ]}
+            >
+              <Text style={[theme.type.figure, { color: theme.colors.text }]}>{exercisesCount}</Text>
+              <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>ejercicios guardados</Text>
+            </View>
+          </Section>
 
           {exercisesCount === 0 ? (
             <EmptyState
@@ -77,11 +85,15 @@ export default function ExercisesTabScreen(): React.JSX.Element {
           <View style={styles.actionsContainer}>
             <PrimaryButton
               label="Crear ejercicio"
-              onPress={() => { router.push('/exercises/new?returnTo=tab'); }}
+              onPress={() => {
+                router.push('/exercises/new?returnTo=tab');
+              }}
             />
-            <PrimaryButton
+            <SecondaryButton
               label="Abrir biblioteca"
-              onPress={() => { router.push('/exercises/browser?returnTo=tab'); }}
+              onPress={() => {
+                router.push('/exercises/browser?returnTo=tab');
+              }}
             />
           </View>
         </>
@@ -90,22 +102,71 @@ export default function ExercisesTabScreen(): React.JSX.Element {
   );
 }
 
+/** A section opened by the 2px bar rule; never a boxed card. */
+const Section = ({ title, children }: PropsWithChildren<{ title: string }>): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <View
+      style={[
+        styles.section,
+        { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar, paddingTop: theme.spacing.sm }
+      ]}
+    >
+      <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.text }]}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+};
+
+type SecondaryButtonProps = {
+  label: string;
+  onPress: () => void;
+};
+
+/** The second control of the pair: bordered 2px in ink, display caps. */
+const SecondaryButton = ({ label, onPress }: SecondaryButtonProps): React.JSX.Element => {
+  const { theme } = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed, focused }: PressState) => [
+        styles.secondaryButton,
+        {
+          borderRadius: theme.radius.sm,
+          borderWidth: theme.rules.bar,
+          borderColor: focused === true ? theme.colors.focus : theme.colors.text,
+          backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+        }
+      ]}
+    >
+      <Text style={[theme.type.button, { color: theme.colors.text }]}>{label}</Text>
+    </Pressable>
+  );
+};
+
 const styles = StyleSheet.create({
-  bodyText: {
-    fontSize: 15,
-    lineHeight: 22
+  spacer: {
+    height: 16
   },
-  countText: {
-    fontSize: 34,
-    fontWeight: '800'
+  section: {
+    gap: 12
   },
   resumeBody: {
-    gap: 2
+    gap: 2,
+    paddingBottom: 12
   },
   actionsContainer: {
     gap: 10
   },
-  spacer: {
-    height: 16
+  secondaryButton: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16
   }
 });
