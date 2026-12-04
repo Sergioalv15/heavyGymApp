@@ -1,6 +1,8 @@
-import { AlbertSans_400Regular, AlbertSans_500Medium } from '@expo-google-fonts/albert-sans';
-import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
-import { SairaCondensed_800ExtraBold } from '@expo-google-fonts/saira-condensed';
+// Per-weight imports so only the four faces in use are bundled.
+import { AlbertSans_400Regular } from '@expo-google-fonts/albert-sans/400Regular';
+import { AlbertSans_500Medium } from '@expo-google-fonts/albert-sans/500Medium';
+import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
+import { SairaCondensed_800ExtraBold } from '@expo-google-fonts/saira-condensed/800ExtraBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
