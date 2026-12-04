@@ -1,11 +1,15 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { Card, EmptyState, Screen, SectionTitle } from '@/src/components/AppUi';
-import { createGymRepository, type CompletedSessionSummaryRecord, type WorkoutSessionRecord } from '@/src/db/gymRepository';
+import { EmptyState, Screen } from '@/src/components/AppUi';
+import {
+  createGymRepository,
+  type CompletedSessionSummaryRecord,
+  type WorkoutSessionRecord
+} from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 import {
   addDays,
@@ -59,23 +63,33 @@ const getBiweekGrid = (weekStart: Date): CalendarCell[] => {
   return cells;
 };
 
-const CalendarDivider = ({ theme }: { theme: ReturnType<typeof useTheme>['theme'] }): React.JSX.Element => (
-  <LinearGradient
-    colors={['transparent', theme.colors.border, 'transparent']}
-    locations={[0, 0.5, 1]}
-    style={styles.calendarDivider}
-  />
-);
+type Theme = ReturnType<typeof useTheme>['theme'];
 
-const formatSetMetric = (value: number | null, suffix: string): string => (value == null ? `— ${suffix}` : `${value} ${suffix}`);
+type PressState = { pressed: boolean; focused?: boolean };
 
+const formatSetMetric = (value: number | null, suffix: string): string =>
+  value == null ? `— ${suffix}` : `${value} ${suffix}`;
+
+/** Outlined secondary control: ink rule, paper steps when pressed, focus rule on keyboard focus. */
+const outlinedButtonStyle = (theme: Theme, { pressed, focused }: PressState) => ({
+  borderRadius: theme.radius.sm,
+  borderWidth: theme.rules.bar,
+  borderColor: focused === true ? theme.colors.focus : theme.colors.ruleStrong,
+  backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent'
+});
+
+/*
+ * One cell of the ruled two-week grid. A day with sessions steps the paper (surfaceMuted);
+ * the selected day is the only volt on the sheet, as a fill under ink.
+ */
 const renderDayCell = (
   cell: CalendarCell,
   sessionsByDateKey: Map<string, CompletedSessionSummaryRecord[]>,
   selectedDateKey: string | null,
-  theme: ReturnType<typeof useTheme>['theme'],
+  theme: Theme,
   onPress: (dateKey: string) => void,
-  cellHeight?: number
+  cellHeight?: number,
+  columnIndex = 0
 ): React.JSX.Element => {
   const daySessions = sessionsByDateKey.get(cell.dateKey) ?? [];
   const firstSession = daySessions[0];
@@ -84,38 +98,51 @@ const renderDayCell = (
   const holiday = holidayDate != null ? getSpainNationalHoliday(holidayDate) : null;
   const isSelected = cell.dateKey === selectedDateKey;
   const hasSessions = firstSession != null;
+  const restingBackground = hasSessions ? theme.colors.surfaceMuted : 'transparent';
 
   return (
     <Pressable
       key={cell.dateKey}
       accessibilityRole="button"
-      onPress={() => { onPress(cell.dateKey); }}
-      style={({ pressed }) => [styles.dayCell, { opacity: pressed ? 0.6 : 1 }, cellHeight != null && { height: cellHeight }]}
+      onPress={() => {
+        onPress(cell.dateKey);
+      }}
+      style={({ pressed, focused }: PressState) => [
+        styles.dayCell,
+        {
+          backgroundColor: pressed ? (hasSessions ? theme.colors.rule : theme.colors.surfaceMuted) : restingBackground,
+          borderColor: focused === true ? theme.colors.focus : 'transparent',
+          borderWidth: theme.rules.bar,
+          borderLeftColor: focused === true ? theme.colors.focus : theme.colors.rule,
+          borderLeftWidth: focused === true ? theme.rules.bar : columnIndex > 0 ? theme.rules.hair : 0
+        },
+        cellHeight != null && { height: cellHeight }
+      ]}
     >
-      <View style={[styles.dayNumberCircle, isSelected && { backgroundColor: theme.colors.primary }]}>
-        <Text style={[styles.dayNumber, { color: isSelected ? theme.colors.onPrimary : theme.colors.text }]}>
+      <View
+        style={[
+          styles.dayNumberBox,
+          { borderRadius: theme.radius.sm },
+          isSelected ? { backgroundColor: theme.colors.primary } : null
+        ]}
+      >
+        <Text style={[theme.type.mono, { color: isSelected ? theme.colors.onPrimary : theme.colors.text }]}>
           {cell.dayNumber}
         </Text>
       </View>
 
       {hasSessions ? (
-        <View style={[styles.sessionDot, { backgroundColor: theme.colors.primary }]} />
-      ) : (
-        <View style={[styles.sessionDot, { backgroundColor: 'transparent' }]} />
-      )}
-
-      {hasSessions ? (
-        <Text style={[styles.dayRoutine, { color: theme.colors.text }]} numberOfLines={1}>
+        <Text style={[theme.type.label, styles.cellText, { color: theme.colors.text }]} numberOfLines={3}>
           {firstSession.routineNameSnapshot ?? 'Sesión'}
         </Text>
       ) : null}
 
       {extraCount > 0 ? (
-        <Text style={[styles.dayMeta, { color: theme.colors.textMuted }]}>+{extraCount}</Text>
+        <Text style={[theme.type.mono, styles.cellText, { color: theme.colors.textMuted }]}>+{extraCount}</Text>
       ) : null}
 
       {holiday != null ? (
-        <Text style={[styles.dayHoliday, { color: theme.colors.primary }]} numberOfLines={1}>
+        <Text style={[theme.type.label, styles.cellText, { color: theme.colors.textMuted }]} numberOfLines={3}>
           {holiday}
         </Text>
       ) : null}
@@ -314,12 +341,12 @@ export default function HistoryTabScreen(): React.JSX.Element {
   return (
     <Screen testID="history-tab-screen">
       <View style={styles.spacer} />
-      <SectionTitle>Historial</SectionTitle>
+      <Text accessibilityRole="header" style={[theme.type.display, { color: theme.colors.text }]}>
+        Historial
+      </Text>
 
       {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando sesiones completadas...</Text>
-        </Card>
+        <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando sesiones completadas...</Text>
       ) : null}
 
       {status === 'error' ? (
@@ -346,7 +373,8 @@ export default function HistoryTabScreen(): React.JSX.Element {
 
       {status === 'success' && sessions.length > 0 ? (
         <>
-          <View>
+          {/* Two-week sheet: range + steppers, then a ruled 7×2 grid between bar rules. */}
+          <View style={styles.calendar}>
             <View style={styles.monthHeader}>
               <Pressable
                 accessibilityRole="button"
@@ -354,82 +382,111 @@ export default function HistoryTabScreen(): React.JSX.Element {
                 onPress={() => {
                   setTwoWeekStart((current) => addDays(current, -14));
                 }}
-                style={({ pressed }) => [
-                  styles.monthControl,
-                  {
-                    backgroundColor: theme.colors.surfaceMuted,
-                    borderColor: theme.colors.border,
-                    opacity: pressed ? 0.8 : 1
-                  }
-                ]}
+                style={(state: PressState) => [styles.monthControl, outlinedButtonStyle(theme, state)]}
               >
-                <Text style={[styles.monthControlText, { color: theme.colors.text }]}>‹</Text>
+                <Ionicons name="chevron-back" size={22} color={theme.colors.text} />
               </Pressable>
-              <Text style={[styles.monthTitle, { color: theme.colors.text }]}>{biweekTitle}</Text>
+              <Text style={[theme.type.mono, styles.monthTitle, { color: theme.colors.text }]}>{biweekTitle}</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Quincena siguiente"
                 onPress={() => {
                   setTwoWeekStart((current) => addDays(current, 14));
                 }}
-                style={({ pressed }) => [
-                  styles.monthControl,
-                  {
-                    backgroundColor: theme.colors.surfaceMuted,
-                    borderColor: theme.colors.border,
-                    opacity: pressed ? 0.8 : 1
-                  }
-                ]}
+                style={(state: PressState) => [styles.monthControl, outlinedButtonStyle(theme, state)]}
               >
-                <Text style={[styles.monthControlText, { color: theme.colors.text }]}>›</Text>
+                <Ionicons name="chevron-forward" size={22} color={theme.colors.text} />
               </Pressable>
             </View>
 
-            <View style={styles.weekHeader}>
-              {WEEKDAY_LABELS.map((label) => (
-                <Text key={label} style={[styles.weekLabel, { color: theme.colors.textMuted }]}>
-                  {label}
-                </Text>
-              ))}
-            </View>
+            <View
+              style={{
+                borderTopColor: theme.colors.ruleStrong,
+                borderTopWidth: theme.rules.bar,
+                borderBottomColor: theme.colors.ruleStrong,
+                borderBottomWidth: theme.rules.bar
+              }}
+            >
+              <View
+                style={[
+                  styles.weekHeader,
+                  { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }
+                ]}
+              >
+                {WEEKDAY_LABELS.map((label) => (
+                  <Text key={label} style={[theme.type.label, styles.weekLabel, { color: theme.colors.textMuted }]}>
+                    {label}
+                  </Text>
+                ))}
+              </View>
 
-            <View style={styles.biweekGrid}>
-              <View style={[styles.weekRow, { borderBottomWidth: 1, borderColor: theme.colors.border, paddingBottom: 6 }]}>
-                {firstWeekCells.flatMap((cell, i) => [
-                  ...(i > 0 ? [<CalendarDivider key={`div-${cell.dateKey}`} theme={theme} />] : []),
-                  renderDayCell(cell, sessionsByDateKey, selectedDateKey, theme, openDayDetail, dayCellHeight)
-                ])}
+              <View
+                style={[styles.weekRow, { borderBottomColor: theme.colors.rule, borderBottomWidth: theme.rules.hair }]}
+              >
+                {firstWeekCells.map((cell, i) =>
+                  renderDayCell(cell, sessionsByDateKey, selectedDateKey, theme, openDayDetail, dayCellHeight, i)
+                )}
               </View>
               <View style={styles.weekRow}>
-                {secondWeekCells.flatMap((cell, i) => [
-                  ...(i > 0 ? [<CalendarDivider key={`div-${cell.dateKey}`} theme={theme} />] : []),
-                  renderDayCell(cell, sessionsByDateKey, selectedDateKey, theme, openDayDetail, dayCellHeight)
-                ])}
+                {secondWeekCells.map((cell, i) =>
+                  renderDayCell(cell, sessionsByDateKey, selectedDateKey, theme, openDayDetail, dayCellHeight, i)
+                )}
               </View>
             </View>
           </View>
 
-          <SectionTitle>Sesiones recientes</SectionTitle>
-          <View>
-            {daySummaries.slice(0, 5).map((daySummary) => (
+          <Text
+            accessibilityRole="header"
+            style={[theme.type.title, styles.sectionTitle, { color: theme.colors.text }]}
+          >
+            Sesiones recientes
+          </Text>
+          <View
+            style={{
+              borderTopColor: theme.colors.ruleStrong,
+              borderTopWidth: theme.rules.bar,
+              borderBottomColor: theme.colors.ruleStrong,
+              borderBottomWidth: theme.rules.bar
+            }}
+          >
+            {daySummaries.slice(0, 5).map((daySummary, index) => (
               <Pressable
                 key={daySummary.dateKey}
                 accessibilityRole="button"
                 onPress={() => {
                   openDayDetail(daySummary.dateKey);
                 }}
-                style={({ pressed }) => [
+                style={({ pressed, focused }: PressState) => [
                   styles.recentRow,
-                  { opacity: pressed ? 0.85 : 1 }
+                  {
+                    backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+                    borderColor: focused === true ? theme.colors.focus : 'transparent',
+                    borderWidth: theme.rules.bar,
+                    borderRadius: theme.radius.sm
+                  },
+                  index > 0 && focused !== true
+                    ? { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }
+                    : null
                 ]}
               >
-                <View>
-                  <Text style={[styles.recentDate, { color: theme.colors.text }]}>{formatDateLabel(daySummary.dateKey)}</Text>
-                  <Text style={[styles.recentMeta, { color: theme.colors.textMuted }]}>
-                    {daySummary.sessions.length} entrenamiento{daySummary.sessions.length > 1 ? 's' : ''}
+                <Text style={[theme.type.mono, styles.rowIndex, { color: theme.colors.textMuted }]}>
+                  {String(index + 1).padStart(2, '0')}
+                </Text>
+                <View style={styles.rowBody}>
+                  <Text style={[theme.type.bodyStrong, styles.capitalize, { color: theme.colors.text }]}>
+                    {formatDateLabel(daySummary.dateKey)}
                   </Text>
+                  <View style={styles.metaRow}>
+                    <Text style={[theme.type.mono, { color: theme.colors.text }]}>{daySummary.sessions.length}</Text>
+                    <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+                      entrenamiento{daySummary.sessions.length > 1 ? 's' : ''}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={[styles.recentAction, { color: theme.colors.primary }]}>Ver detalle</Text>
+                <View style={styles.rowAction}>
+                  <Text style={[theme.type.label, { color: theme.colors.text }]}>Ver detalle</Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.text} />
+                </View>
               </Pressable>
             ))}
           </View>
@@ -438,43 +495,52 @@ export default function HistoryTabScreen(): React.JSX.Element {
 
       <Modal animationType="slide" visible={isDetailOpen} transparent onRequestClose={closeDayDetail}>
         <View style={[styles.modalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
+          {/* Day sheet: paper, bar rule on top, sessions as ruled sections (no boxes inside it). */}
           <View
             style={[
-              styles.modalCard,
+              styles.modalSheet,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border
+                borderTopColor: theme.colors.ruleStrong,
+                borderTopWidth: theme.rules.bar,
+                borderTopLeftRadius: theme.radius.sm,
+                borderTopRightRadius: theme.radius.sm,
+                padding: theme.spacing.md
               }
             ]}
           >
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleContainer}>
-                <Text style={[styles.modalTitle, { color: theme.colors.text }]}>{selectedDateLabel}</Text>
+                <Text accessibilityRole="header" style={[theme.type.title, { color: theme.colors.text }]}>
+                  {selectedDateLabel}
+                </Text>
                 {selectedDateHoliday != null ? (
-                  <Text style={[styles.modalSubtitle, { color: theme.colors.primary }]}>{selectedDateHoliday}</Text>
+                  <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>{selectedDateHoliday}</Text>
                 ) : null}
               </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cerrar detalle del día"
                 onPress={closeDayDetail}
-                style={({ pressed }) => [styles.closeButton, { backgroundColor: theme.colors.primary, opacity: pressed ? 0.85 : 1 }]}
+                style={(state: PressState) => [styles.secondaryButton, outlinedButtonStyle(theme, state)]}
               >
-                <Text style={[styles.closeButtonText, { color: theme.colors.onPrimary }]}>Cerrar</Text>
+                <Text style={[theme.type.button, { color: theme.colors.text }]}>Cerrar</Text>
               </Pressable>
             </View>
 
             {selectedDateKey == null ? (
-              <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Seleccioná un día para ver detalles.</Text>
+              <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>
+                Seleccioná un día para ver detalles.
+              </Text>
             ) : null}
 
             {selectedDateKey != null && selectedDay?.status === 'loading' ? (
-              <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>Cargando detalle del día...</Text>
+              <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>Cargando detalle del día...</Text>
             ) : null}
 
             {selectedDateKey != null && selectedDay?.status === 'error' ? (
               <View style={styles.errorContainer}>
-                <Text style={[styles.errorText, { color: theme.colors.danger }]}>
+                <Text style={[theme.type.bodyStrong, { color: theme.colors.danger }]}>
                   {selectedDay.errorMessage ?? 'No pudimos cargar los detalles del día.'}
                 </Text>
                 <Pressable
@@ -482,65 +548,111 @@ export default function HistoryTabScreen(): React.JSX.Element {
                   onPress={() => {
                     void ensureDayDetails(selectedDateKey, { force: true });
                   }}
-                  style={({ pressed }) => [
-                    styles.retryButton,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      opacity: pressed ? 0.85 : 1
-                    }
+                  style={(state: PressState) => [
+                    styles.secondaryButton,
+                    styles.alignStart,
+                    outlinedButtonStyle(theme, state)
                   ]}
                 >
-                  <Text style={[styles.retryButtonText, { color: theme.colors.onPrimary }]}>Reintentar</Text>
+                  <Text style={[theme.type.button, { color: theme.colors.text }]}>Reintentar</Text>
                 </Pressable>
               </View>
             ) : null}
 
             {selectedDateKey != null && selectedDay?.status === 'success' && selectedDay.details.length === 0 ? (
-              <Text style={[styles.infoText, { color: theme.colors.textMuted }]}>No hay entrenamientos finalizados en este día.</Text>
+              <Text style={[theme.type.body, { color: theme.colors.textMuted }]}>
+                No hay entrenamientos finalizados en este día.
+              </Text>
             ) : null}
 
             {selectedDateKey != null && selectedDay?.status === 'success' && selectedDay.details.length > 0 ? (
               <ScrollView contentContainerStyle={styles.modalContent}>
-                <Text style={[styles.modalCount, { color: theme.colors.textMuted }]}>
-                  {selectedDay.details.length} entrenamiento{selectedDay.details.length > 1 ? 's' : ''} registrado
-                  {selectedDay.details.length > 1 ? 's' : ''}
-                </Text>
+                <View style={styles.metaRow}>
+                  <Text style={[theme.type.mono, { color: theme.colors.text }]}>{selectedDay.details.length}</Text>
+                  <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+                    entrenamiento{selectedDay.details.length > 1 ? 's' : ''} registrado
+                    {selectedDay.details.length > 1 ? 's' : ''}
+                  </Text>
+                </View>
                 {selectedDay.details.map((sessionDetail) => {
                   return (
                     <View
                       key={sessionDetail.id}
                       style={[
-                        styles.sessionCard,
-                        {
-                          borderColor: theme.colors.border,
-                          backgroundColor: theme.colors.background
-                        }
+                        styles.sessionSection,
+                        { borderTopColor: theme.colors.ruleStrong, borderTopWidth: theme.rules.bar }
                       ]}
                     >
-                      <Text style={[styles.sessionTitle, { color: theme.colors.text }]}>Rutina: {sessionDetail.routineNameSnapshot ?? 'Sin rutina'}</Text>
-                      <Text style={[styles.sessionMeta, { color: theme.colors.textMuted }]}>Inicio: {formatTime(sessionDetail.startedAt)}</Text>
-                      <Text style={[styles.sessionMeta, { color: theme.colors.textMuted }]}>Fin: {formatTime(sessionDetail.completedAt ?? sessionDetail.updatedAt)}</Text>
-                      <Text style={[styles.sessionMeta, { color: theme.colors.textMuted }]}>Duración: {formatDurationMinutes(Math.floor((new Date(sessionDetail.completedAt ?? sessionDetail.updatedAt).getTime() - new Date(sessionDetail.startedAt).getTime()) / 60000))}</Text>
-
-                      <View style={styles.exerciseList}>
-                        {sessionDetail.exercises.map((exercise, exerciseIndex) => (
-                          <View key={exercise.id} style={styles.exerciseItem}>
-                            <Text style={[styles.exerciseTitle, { color: theme.colors.text }]}>
-                              {exerciseIndex + 1}. {exercise.exerciseNameSnapshot}
-                            </Text>
-
-                            {exercise.sets.length === 0 ? (
-                              <Text style={[styles.sessionMeta, { color: theme.colors.textMuted }]}>Sin series registradas.</Text>
-                            ) : (
-                              <View style={styles.setList}>
-                                {exercise.sets.map((setItem) => (
-                                  <Text key={setItem.id} style={[styles.setText, { color: theme.colors.textMuted }]}>
-                                    Serie {setItem.setIndex}: {formatSetMetric(setItem.weight, 'kg')} · {formatSetMetric(setItem.reps, 'reps')} ·{' '}
-                                    {formatSetMetric(setItem.rir, 'RIR')}
-                                  </Text>
-                                ))}
-                              </View>
+                      <View style={styles.metaRow}>
+                        <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Rutina:</Text>
+                        <Text style={[theme.type.title, styles.shrink, { color: theme.colors.text }]}>
+                          {sessionDetail.routineNameSnapshot ?? 'Sin rutina'}
+                        </Text>
+                      </View>
+                      <View style={styles.timeRow}>
+                        <View style={styles.metaRow}>
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Inicio:</Text>
+                          <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                            {formatTime(sessionDetail.startedAt)}
+                          </Text>
+                        </View>
+                        <View style={styles.metaRow}>
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Fin:</Text>
+                          <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                            {formatTime(sessionDetail.completedAt ?? sessionDetail.updatedAt)}
+                          </Text>
+                        </View>
+                        <View style={styles.metaRow}>
+                          <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>Duración:</Text>
+                          <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                            {formatDurationMinutes(
+                              Math.floor(
+                                (new Date(sessionDetail.completedAt ?? sessionDetail.updatedAt).getTime() -
+                                  new Date(sessionDetail.startedAt).getTime()) /
+                                  60000
+                              )
                             )}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View>
+                        {sessionDetail.exercises.map((exercise, exerciseIndex) => (
+                          <View
+                            key={exercise.id}
+                            style={[
+                              styles.exerciseRow,
+                              { borderTopColor: theme.colors.rule, borderTopWidth: theme.rules.hair }
+                            ]}
+                          >
+                            <Text style={[theme.type.mono, styles.rowIndex, { color: theme.colors.textMuted }]}>
+                              {String(exerciseIndex + 1).padStart(2, '0')}
+                            </Text>
+                            <View style={styles.rowBody}>
+                              <Text style={[theme.type.bodyStrong, { color: theme.colors.text }]}>
+                                {exercise.exerciseNameSnapshot}
+                              </Text>
+
+                              {exercise.sets.length === 0 ? (
+                                <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+                                  Sin series registradas.
+                                </Text>
+                              ) : (
+                                <View style={styles.setList}>
+                                  {exercise.sets.map((setItem) => (
+                                    <View key={setItem.id} style={styles.metaRow}>
+                                      <Text style={[theme.type.label, { color: theme.colors.textMuted }]}>
+                                        Serie {setItem.setIndex}:
+                                      </Text>
+                                      <Text style={[theme.type.mono, { color: theme.colors.text }]}>
+                                        {formatSetMetric(setItem.weight, 'kg')} ·{' '}
+                                        {formatSetMetric(setItem.reps, 'reps')} · {formatSetMetric(setItem.rir, 'RIR')}
+                                      </Text>
+                                    </View>
+                                  ))}
+                                </View>
+                              )}
+                            </View>
                           </View>
                         ))}
                       </View>
@@ -557,218 +669,144 @@ export default function HistoryTabScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  infoText: {
-    fontSize: 14,
-    lineHeight: 20
+  spacer: {
+    height: 16
+  },
+  calendar: {
+    gap: 12
   },
   monthHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: 8
   },
   monthTitle: {
-    fontSize: 20,
-    fontWeight: '700'
+    flex: 1,
+    textAlign: 'center'
   },
   monthControl: {
     minWidth: 44,
     minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  monthControlText: {
-    fontSize: 24,
-    fontWeight: '700',
-    lineHeight: 24
   },
   weekHeader: {
     flexDirection: 'row',
-    marginBottom: 4
+    paddingVertical: 6
   },
   weekLabel: {
     flex: 1,
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '600',
-    paddingVertical: 2
-  },
-  biweekGrid: {
-    gap: 6,
-    marginTop: 2
+    textAlign: 'center'
   },
   weekRow: {
-    flexDirection: 'row',
-    gap: 0
-  },
-  calendarDivider: {
-    width: 1,
-    alignSelf: 'stretch'
+    flexDirection: 'row'
   },
   dayCell: {
     flex: 1,
+    minHeight: 44,
     alignItems: 'center',
     paddingTop: 4,
-    gap: 3,
+    paddingHorizontal: 1,
+    gap: 4,
     overflow: 'hidden'
   },
-  dayNumberCircle: {
-    width: 32,
+  dayNumberBox: {
+    minWidth: 32,
     height: 32,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  dayNumber: {
-    fontSize: 15,
-    fontWeight: '700'
-  },
-  sessionDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5
-  },
-  dayRoutine: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: '600',
+  cellText: {
     textAlign: 'center'
   },
-  dayMeta: {
-    fontSize: 10,
-    lineHeight: 12,
-    textAlign: 'center'
-  },
-  dayHoliday: {
-    fontSize: 9,
-    lineHeight: 11,
-    fontWeight: '700',
-    textAlign: 'center'
+  sectionTitle: {
+    marginTop: 8
   },
   recentRow: {
-    minHeight: 52,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
+    minHeight: 56,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 6
   },
-  recentDate: {
-    fontSize: 14,
-    fontWeight: '700',
+  rowIndex: {
+    minWidth: 24
+  },
+  rowBody: {
+    flex: 1,
+    gap: 4
+  },
+  rowAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  capitalize: {
     textTransform: 'capitalize'
   },
-  recentMeta: {
-    fontSize: 12
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 6
   },
-  recentAction: {
-    fontSize: 13,
-    fontWeight: '700'
+  shrink: {
+    flexShrink: 1
   },
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end'
   },
-  modalCard: {
+  modalSheet: {
     minHeight: '60%',
     maxHeight: '88%',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    borderWidth: 1,
-    padding: 14,
     gap: 12
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10
+    gap: 12
   },
   modalTitleContainer: {
     flex: 1,
     gap: 2
   },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    textTransform: 'capitalize'
-  },
-  modalSubtitle: {
-    fontSize: 13,
-    fontWeight: '700'
-  },
-  closeButton: {
-    minHeight: 36,
-    borderRadius: 10,
+  secondaryButton: {
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10
+    paddingHorizontal: 16
   },
-  closeButtonText: {
-    fontSize: 13,
-    fontWeight: '700'
+  alignStart: {
+    alignSelf: 'flex-start'
   },
   errorContainer: {
-    gap: 10
-  },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  retryButton: {
-    alignSelf: 'flex-start',
-    minHeight: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12
-  },
-  retryButtonText: {
-    fontSize: 14,
-    fontWeight: '700'
+    gap: 12
   },
   modalContent: {
-    gap: 10,
-    paddingBottom: 20
+    gap: 16,
+    paddingBottom: 24
   },
-  modalCount: {
-    fontSize: 13,
-    fontWeight: '600'
+  sessionSection: {
+    paddingTop: 12,
+    gap: 8
   },
-  sessionCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-    gap: 6
+  timeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 16,
+    rowGap: 4
   },
-  sessionTitle: {
-    fontSize: 15,
-    fontWeight: '800'
-  },
-  sessionMeta: {
-    fontSize: 12,
-    lineHeight: 17
-  },
-  exerciseList: {
-    gap: 8,
-    marginTop: 4
-  },
-  exerciseItem: {
-    gap: 4
-  },
-  exerciseTitle: {
-    fontSize: 14,
-    fontWeight: '700'
+  exerciseRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 10
   },
   setList: {
     gap: 2
-  },
-  setText: {
-    fontSize: 12,
-    lineHeight: 16
-  },
-  spacer: {
-    height: 16
   }
 });
