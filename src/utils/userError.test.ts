@@ -86,7 +86,12 @@ describe('toUserMessage', () => {
       'La sesión contiene un ejercicio inválido.',
       'El peso debe ser un número válido.',
       'Las repeticiones deben ser un número entero.',
-      'El RIR debe ser un número válido.'
+      'El RIR debe ser un número válido.',
+      'No encontramos el ejercicio dentro de la sesión.',
+      'No encontramos el entreno.',
+      'La fecha u hora no es válida.',
+      'La hora de fin debe ser posterior a la de inicio.',
+      'Solo se pueden cambiar las horas de un entreno finalizado.'
     ];
 
     it.each(businessMessages)('respeta literalmente "%s"', (message) => {

@@ -76,7 +76,11 @@ export const toUserMessage = (error: unknown, fallbackMessage: string): string =
       'La sesión contiene un ejercicio inválido',
       'El peso debe ser un número',
       'Las repeticiones deben ser un número',
-      'El RIR debe ser un número'
+      'El RIR debe ser un número',
+      'No encontramos el entreno',
+      'La fecha u hora no es válida',
+      'La hora de fin debe ser posterior',
+      'Solo se pueden cambiar las horas'
     ])
   ) {
     return rawMessage;
