@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C · Columna Anterior</title>
+<style>
+  :root {
+    --background:#0B0B0C; --surface:#161618; --surfaceRaised:#1F1F22; --fill:#26262A;
+    --separator:rgba(255,255,255,0.08); --text:#F5F5F7; --textSecondary:#A1A1A6; --textTertiary:#6E6E73;
+    --accent:#FF6A1F; --onAccent:#0B0B0C; --accentSubtle:rgba(255,106,31,0.14);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#050506; color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
+  .stage { display:flex; gap:32px; padding:32px; align-items:flex-start; }
+  .phone { width:390px; height:844px; border-radius:36px; background:var(--background); border:1px solid #2a2a2e; overflow:hidden; flex:none; display:flex; flex-direction:column; }
+  .status { height:32px; display:flex; justify-content:space-between; align-items:center; padding:0 20px; font-size:13px; flex:none; }
+  .nav { height:44px; display:flex; align-items:center; gap:8px; padding:0 8px; font-size:17px; font-weight:600; flex:none; }
+  .nav .back { color:var(--accent); font-size:17px; font-weight:400; padding:0 8px; }
+  .scroll { flex:1; overflow:hidden; }
+  .head { padding:8px 16px 16px; }
+  .head h1 { font-size:24px; line-height:30px; margin:0 0 4px; }
+  .meta { display:flex; align-items:center; gap:8px; }
+  .timer { font-size:20px; line-height:26px; font-weight:600; color:var(--accent); }
+  .dot { width:8px; height:8px; border-radius:4px; background:var(--accent); }
+  .sub { font-size:15px; color:var(--textSecondary); }
+  .ex { padding:0 16px 20px; }
+  .exhead { min-height:44px; display:flex; align-items:center; gap:8px; }
+  .exhead h2 { font-size:17px; line-height:22px; margin:0; flex:1; font-weight:600; }
+  .count { font-size:13px; color:var(--textSecondary); }
+  .src { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:16px; font-weight:500; color:var(--textSecondary); margin:0 0 6px; }
+  .src i { font-style:normal; width:16px; height:16px; border-radius:50%; border:1.5px dashed var(--textTertiary); display:inline-block; }
+  .tr { display:grid; grid-template-columns:36px 1fr 1fr 1fr 44px; gap:8px; align-items:center; height:50px; padding:0 4px; }
+  .th { height:24px; font-size:12px; line-height:16px; color:var(--textTertiary); font-weight:500; }
+  .th span { text-align:center; }
+  .idx { text-align:center; font-size:17px; font-weight:600; color:var(--textSecondary); }
+  .cell { background:var(--fill); border-radius:8px; height:40px; display:flex; align-items:center; justify-content:center; font-size:17px; }
+  .ph { color:var(--textTertiary); }
+  .ck { width:44px; height:40px; border-radius:8px; background:var(--fill); display:grid; place-items:center; color:var(--textTertiary); font-size:18px; }
+  .done .idx { color:var(--accent); }
+  .done .ck { background:var(--accent); color:var(--onAccent); }
+  .addbtn { margin-top:8px; height:44px; border-radius:8px; background:var(--fill); display:flex; align-items:center; justify-content:center; gap:6px; font-size:15px; font-weight:600; }
+  .bar { flex:none; display:flex; gap:16px; align-items:center; padding:8px 16px 28px; border-top:1px solid var(--separator); }
+  .bar .stat { font-size:12px; color:var(--textSecondary); }
+  .bar .stat b { display:block; font-size:17px; color:var(--text); }
+  .bar .cta { flex:1; height:50px; border-radius:8px; background:var(--accent); color:var(--onAccent); display:grid; place-items:center; font-size:17px; font-weight:600; }
+  .bar .tert { color:var(--accent); font-size:15px; font-weight:600; }
+  .notes { width:380px; font-size:15px; line-height:21px; color:var(--textSecondary); }
+  .notes h2 { color:var(--text); font-size:20px; line-height:26px; margin:0 0 8px; }
+  .notes h3 { color:var(--text); font-size:15px; margin:20px 0 6px; }
+  .notes ul { margin:0; padding-left:18px; }
+  .notes li { margin-bottom:6px; }
+  .tag { display:inline-block; font-size:12px; font-weight:500; padding:2px 8px; border-radius:999px; background:var(--accentSubtle); color:var(--accent); }
+
+
+  .tr { grid-template-columns:28px 76px 1fr 1fr 1fr 40px; gap:6px; }
+  .ck { width:40px; }
+  .prev { font-size:13px; line-height:16px; color:var(--textTertiary); text-align:center; border-radius:8px; border:1.5px dashed rgba(255,255,255,0.14); height:40px; display:grid; place-items:center; }
+  .prev.best { border-color:rgba(255,106,31,0.45); color:#C9906F; }
+  .prev.none { border-color:transparent; }
+  .ghostrow .cell { background:transparent; border:1.5px dashed rgba(255,255,255,0.08); color:var(--textTertiary); }
+  .ghostrow .idx, .ghostrow .ck { color:var(--textTertiary); opacity:.6; }
+  .ghostrow .ck { background:transparent; }
+
+</style>
+</head>
+<body>
+<main class="stage">
+<div class="phone" role="img" aria-label="Sesión activa con columna Anterior">
+  <div class="status"><span>18:47</span><span>5G · 82%</span></div>
+  <div class="nav"><span class="back">‹ Entrenar</span></div>
+  <div class="scroll">
+    <div class="head">
+      <h1>Pierna</h1>
+      <div class="meta"><span class="timer">47:12</span><span class="dot"></span><span class="sub">Activa</span></div>
+    </div>
+
+    <section class="ex"><div class="exhead"><h2>Sentadilla</h2><span class="count">1/1</span></div>
+      <div class="src"><i></i>Anterior · 28 nov</div>
+      <div class="tr th"><span>Serie</span><span>Anterior</span><span>kg</span><span>Reps</span><span>RIR</span><span>✓</span></div><div class="tr done"><span class="idx">1</span><span class="prev">100×5 @2</span><span class="cell">102,5</span><span class="cell">5</span><span class="cell">2</span><span class="ck">✓</span></div><div class="tr ghostrow"><span class="idx">2</span><span class="prev">105×4 @1</span><span class="cell">–</span><span class="cell">–</span><span class="cell">–</span><span class="ck">✓</span></div><div class="tr ghostrow"><span class="idx">3</span><span class="prev">105×3 @1</span><span class="cell">–</span><span class="cell">–</span><span class="cell">–</span><span class="ck">✓</span></div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+    <section class="ex"><div class="exhead"><h2>Prensa</h2><span class="count">0/1</span></div>
+      <div class="tr th"><span>Serie</span><span>Anterior</span><span>kg</span><span>Reps</span><span>RIR</span><span>✓</span></div><div class="tr"><span class="idx">1</span><span class="prev">180×10 @2</span><span class="cell ph">kg</span><span class="cell ph">reps</span><span class="cell ph">RIR</span><span class="ck">✓</span></div><div class="tr ghostrow"><span class="idx">2</span><span class="prev best">200×8 · mejor</span><span class="cell">–</span><span class="cell">–</span><span class="cell">–</span><span class="ck">✓</span></div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+    <section class="ex"><div class="exhead"><h2>Curl femoral</h2><span class="count">0/0</span></div>
+      <div class="src">Primera vez con este ejercicio.</div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+  </div>
+  <div class="bar">
+    <div class="stat">Series<b>2/3</b></div>
+    <div class="cta">Finalizar entrenamiento</div>
+    <div class="tert">Descartar</div>
+  </div>
+</div>
+<aside class="notes" aria-label="Notas de la dirección">
+<h2>C · Columna «Anterior»</h2>
+<p>Una columna nueva a la izquierda muestra lo que hiciste en esa misma serie la última vez. Las series que aún no has añadido aparecen como filas vacías y apagadas.</p>
+<h3>Ventajas</h3><ul><li>La comparación queda pegada a cada fila, incluso después de registrarla.</li><li>Es un patrón conocido en apps de entreno.</li></ul>
+<h3>Inconvenientes</h3><ul><li>Los campos de kg, reps y RIR se estrechan: menos espacio para el dedo en pantallas de 360 px.</li><li>Es el cambio más grande en la tabla (los anchos de columna son fijos).</li></ul>
+</aside>
+</main>
+</body>
+</html>

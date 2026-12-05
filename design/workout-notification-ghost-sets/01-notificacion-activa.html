@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notificación de entreno activo</title>
+    <style>
+      :root {
+        --background: #0b0b0c;
+        --surface: #161618;
+        --surfaceRaised: #1f1f22;
+        --fill: #26262a;
+        --separator: rgba(255, 255, 255, 0.08);
+        --text: #f5f5f7;
+        --textSecondary: #a1a1a6;
+        --textTertiary: #6e6e73;
+        --accent: #ff6a1f;
+        --onAccent: #0b0b0c;
+        --accentSubtle: rgba(255, 106, 31, 0.14);
+        --scrim: rgba(0, 0, 0, 0.5);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #050506;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .stage {
+        display: flex;
+        gap: 32px;
+        padding: 32px;
+        align-items: flex-start;
+      }
+      .phone {
+        width: 360px;
+        height: 780px;
+        border-radius: 36px;
+        background: var(--background);
+        border: 1px solid #2a2a2e;
+        overflow: hidden;
+        position: relative;
+        flex: none;
+      }
+      .caption {
+        width: 360px;
+        margin-top: 12px;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--textSecondary);
+      }
+      .caption b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .status {
+        height: 32px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0 20px;
+        font-size: 13px;
+        color: var(--text);
+      }
+      /* Notification shade */
+      .shade {
+        background: #111113;
+        height: 100%;
+        padding: 8px 12px;
+      }
+      .qs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin: 8px 0 16px;
+      }
+      .qs span {
+        height: 52px;
+        border-radius: 16px;
+        background: var(--fill);
+        display: block;
+      }
+      .notif {
+        background: var(--surfaceRaised);
+        border-radius: 24px;
+        padding: 14px 16px 12px;
+      }
+      .notif + .notif {
+        margin-top: 8px;
+      }
+      .nhead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--textSecondary);
+      }
+      .appicon {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent);
+        display: grid;
+        place-items: center;
+      }
+      .appicon svg {
+        width: 12px;
+        height: 12px;
+      }
+      .chrono {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .ntitle {
+        font-size: 15px;
+        line-height: 20px;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      .nbody {
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--textSecondary);
+      }
+      .nactions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .nbtn {
+        flex: 1;
+        height: 40px;
+        border-radius: 20px;
+        border: 0;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .nbtn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .nbtn.primary {
+        background: var(--accent);
+        color: var(--onAccent);
+      }
+      .nbtn.secondary {
+        background: var(--fill);
+        color: var(--text);
+      }
+      .other {
+        opacity: 0.7;
+      }
+      /* Lock screen */
+      .lock {
+        height: 100%;
+        background: linear-gradient(#18120f, #0b0b0c 60%);
+        padding: 0 12px;
+      }
+      .clock {
+        text-align: center;
+        font-size: 64px;
+        line-height: 72px;
+        font-weight: 300;
+        margin-top: 56px;
+      }
+      .date {
+        text-align: center;
+        font-size: 15px;
+        color: var(--textSecondary);
+        margin-bottom: 40px;
+      }
+      /* In-app confirm */
+      .app {
+        padding: 0 16px;
+      }
+      .apptitle {
+        font-size: 24px;
+        line-height: 30px;
+        font-weight: 700;
+        margin: 16px 0 4px;
+      }
+      .timer {
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+      .muted {
+        color: var(--textSecondary);
+        font-size: 13px;
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: var(--scrim);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .dialog {
+        background: var(--surfaceRaised);
+        border-radius: 24px;
+        padding: 24px;
+        width: 100%;
+      }
+      .dialog h2 {
+        font-size: 20px;
+        line-height: 26px;
+        margin: 0 0 8px;
+      }
+      .dialog p {
+        margin: 0 0 20px;
+        font-size: 15px;
+        line-height: 20px;
+        color: var(--textSecondary);
+      }
+      .drow {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .dbtn {
+        height: 44px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 0;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        background: none;
+        color: var(--accent);
+      }
+      .dbtn.fill {
+        background: var(--accent);
+        color: var(--onAccent);
+      }
+      .ghosttable {
+        opacity: 0.35;
+        margin-top: 24px;
+      }
+      .bar {
+        height: 50px;
+        background: var(--fill);
+        border-radius: 12px;
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <section aria-labelledby="c1">
+        <div class="phone" role="img" aria-label="Panel de notificaciones con el entreno activo">
+          <div class="shade">
+            <div class="status"><span>18:47</span><span>5G · 82%</span></div>
+            <div class="qs" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <article class="notif" aria-label="Notificación de Heavy">
+              <div class="nhead">
+                <span class="appicon" aria-hidden="true"
+                  ><svg viewBox="0 0 12 12">
+                    <rect x="1" y="5" width="10" height="2" fill="#0B0B0C" />
+                    <rect x="2" y="3" width="2" height="6" fill="#0B0B0C" />
+                    <rect x="8" y="3" width="2" height="6" fill="#0B0B0C" /></svg
+                ></span>
+                <span>Heavy · Entreno en curso · <span class="chrono">47:12</span></span>
+              </div>
+              <div class="ntitle">Pierna</div>
+              <div class="nbody">Sentadilla · 5 de 9 series</div>
+              <div class="nactions">
+                <button class="nbtn primary">Finalizar</button>
+                <button class="nbtn secondary">Abrir</button>
+              </div>
+            </article>
+            <article class="notif other" aria-label="Otra notificación">
+              <div class="nhead">
+                <span class="appicon" style="background: #3a3a3e" aria-hidden="true"></span
+                ><span>Mensajes · 18:31</span>
+              </div>
+              <div class="ntitle">Laura</div>
+              <div class="nbody">¿Mañana a las 7 en el gimnasio?</div>
+            </article>
+          </div>
+        </div>
+        <p class="caption" id="c1">
+          <b>Panel de notificaciones.</b> Notificación fija mientras hay un entreno activo. El tiempo lo cuenta Android
+          solo (cronómetro nativo), sin gastar batería en la app. «Finalizar» abre Heavy con la confirmación; «Abrir»
+          vuelve a la sesión.
+        </p>
+      </section>
+
+      <section aria-labelledby="c2">
+        <div class="phone" role="img" aria-label="Pantalla de bloqueo con el entreno activo">
+          <div class="lock">
+            <div class="status"><span></span><span>5G · 82%</span></div>
+            <div class="clock">18:47</div>
+            <div class="date">viernes, 5 de diciembre</div>
+            <article class="notif" aria-label="Notificación de Heavy en la pantalla de bloqueo">
+              <div class="nhead">
+                <span class="appicon" aria-hidden="true"
+                  ><svg viewBox="0 0 12 12">
+                    <rect x="1" y="5" width="10" height="2" fill="#0B0B0C" />
+                    <rect x="2" y="3" width="2" height="6" fill="#0B0B0C" />
+                    <rect x="8" y="3" width="2" height="6" fill="#0B0B0C" /></svg
+                ></span>
+                <span>Heavy · <span class="chrono">47:12</span></span>
+              </div>
+              <div class="ntitle">Pierna</div>
+              <div class="nbody">5 de 9 series</div>
+              <div class="nactions">
+                <button class="nbtn primary">Finalizar</button>
+                <button class="nbtn secondary">Abrir</button>
+              </div>
+            </article>
+          </div>
+        </div>
+        <p class="caption" id="c2">
+          <b>Pantalla de bloqueo.</b> Visible sin desbloquear, para consultar el tiempo entre series. Los botones piden
+          desbloquear antes de actuar (lo gestiona Android).
+        </p>
+      </section>
+
+      <section aria-labelledby="c3">
+        <div class="phone" role="img" aria-label="Heavy abierto desde Finalizar con el diálogo de confirmación">
+          <div class="status"><span>18:47</span><span>5G · 82%</span></div>
+          <div class="app">
+            <div class="apptitle">Pierna</div>
+            <div><span class="timer">47:12</span> <span class="muted">· Activa</span></div>
+            <div class="ghosttable" aria-hidden="true">
+              <div class="bar"></div>
+              <div class="bar"></div>
+              <div class="bar"></div>
+              <div class="bar"></div>
+            </div>
+          </div>
+          <div class="scrim">
+            <div class="dialog" role="dialog" aria-labelledby="dt">
+              <h2 id="dt">Finalizar entrenamiento</h2>
+              <p>¿Quieres finalizar la sesión? Podrás corregirla después desde el historial.</p>
+              <div class="drow">
+                <button class="dbtn">Seguir entrenando</button><button class="dbtn fill">Finalizar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption" id="c3">
+          <b>Tras pulsar «Finalizar».</b> Heavy se abre en la sesión con la confirmación que ya existe. Al finalizar o
+          descartar, la notificación desaparece. Nunca se finaliza sin confirmar.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Plan de implementación</title>
+    <style>
+      :root {
+        --background: #0b0b0c;
+        --surface: #161618;
+        --surfaceRaised: #1f1f22;
+        --fill: #26262a;
+        --separator: rgba(255, 255, 255, 0.08);
+        --text: #f5f5f7;
+        --textSecondary: #a1a1a6;
+        --textTertiary: #6e6e73;
+        --accent: #ff6a1f;
+        --onAccent: #0b0b0c;
+        --accentSubtle: rgba(255, 106, 31, 0.14);
+        --warning: #ffd60a;
+        --danger: #ff453a;
+        --success: #30d158;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--background);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        padding: 40px;
+      }
+      h1 {
+        font-size: 32px;
+        line-height: 38px;
+        margin: 0 0 4px;
+      }
+      .lead {
+        font-size: 15px;
+        line-height: 20px;
+        color: var(--textSecondary);
+        margin: 0 0 28px;
+        max-width: 900px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .card {
+        background: var(--surface);
+        border-radius: 16px;
+        padding: 20px;
+      }
+      .card h2 {
+        font-size: 20px;
+        line-height: 26px;
+        margin: 0 0 4px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .num {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--onAccent);
+        font-size: 15px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .card p {
+        font-size: 15px;
+        line-height: 20px;
+        color: var(--textSecondary);
+        margin: 0 0 12px;
+      }
+      ol,
+      ul {
+        margin: 0;
+        padding-left: 20px;
+        font-size: 15px;
+        line-height: 21px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      li b {
+        color: var(--text);
+      }
+      code {
+        font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+        font-size: 13px;
+        background: var(--fill);
+        padding: 1px 6px;
+        border-radius: 6px;
+        color: var(--text);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .pill {
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--fill);
+        color: var(--textSecondary);
+      }
+      .pill.risk {
+        background: rgba(255, 214, 10, 0.12);
+        color: var(--warning);
+      }
+      .pill.ok {
+        background: rgba(48, 209, 88, 0.12);
+        color: var(--success);
+      }
+      .full {
+        grid-column: 1 / -1;
+      }
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+      }
+      .q {
+        background: var(--surfaceRaised);
+        border-radius: 12px;
+        padding: 14px;
+        font-size: 14px;
+        line-height: 19px;
+        color: var(--textSecondary);
+      }
+      .q b {
+        display: block;
+        color: var(--text);
+        font-size: 15px;
+        margin-bottom: 6px;
+      }
+      .q .rec {
+        display: block;
+        margin-top: 8px;
+        color: var(--accent);
+        font-weight: 500;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--separator);
+        vertical-align: top;
+      }
+      th {
+        color: var(--textTertiary);
+        font-weight: 500;
+        font-size: 12px;
+      }
+      td {
+        color: var(--textSecondary);
+      }
+      td:first-child {
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Cómo lo implementaría</h1>
+      <p class="lead">
+        Dos funcionalidades independientes, cada una en su propia tarea con tests primero, verificación independiente y
+        APK al final. Antes de escribir código necesito tus respuestas a las 4 decisiones de abajo.
+      </p>
+
+      <div class="cols">
+        <section class="card" aria-labelledby="p1">
+          <h2 id="p1"><span class="num">1</span>Series fantasma</h2>
+          <p>Solo datos y pantalla: sin dependencias nuevas ni cambios nativos.</p>
+          <ol>
+            <li>
+              <b>Consulta en el repositorio</b> <code>getGhostSets(sessionId)</code>: para cada ejercicio de la sesión,
+              las series de la <b>última sesión finalizada</b> que lo contenga y la <b>mejor marca</b> del ejercicio (la
+              misma lógica que «Mejores marcas» del inicio).
+            </li>
+            <li>
+              <b>Lógica pura</b> <code>buildGhostRows()</code>: serie N → serie N de la última sesión; si le falta un
+              dato → mejor marca; sin historial → nada. Con tests de cada caso.
+            </li>
+            <li>
+              <b>UI</b> según la dirección elegida (A, B o C), sin campos ni ✓, excluida de «Series x/y» y del volumen.
+            </li>
+            <li><b>Tests</b> del repositorio contra SQLite real (sql.js), como en el historial.</li>
+          </ol>
+          <div class="row">
+            <span class="pill ok">Riesgo bajo</span><span class="pill">≈ 1 sesión de trabajo</span
+            ><span class="pill">Funciona igual en iOS</span>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="p2">
+          <h2 id="p2"><span class="num">2</span>Notificación del entreno activo</h2>
+          <p>Módulo nativo propio y pequeño (Kotlin, Expo Modules) en <code>modules/workout-notification</code>.</p>
+          <ol>
+            <li>
+              <b>Notificación fija</b> con <code>NotificationCompat</code>: <code>setUsesChronometer(true)</code> +
+              <code>setWhen(inicio)</code>. Android cuenta el tiempo solo, sin servicio en segundo plano ni consumo de
+              batería.
+            </li>
+            <li>
+              <b>Botones</b>: «Finalizar» abre <code>heavy://train/session/ID?finish=1</code> y muestra la confirmación
+              que ya existe; «Abrir» vuelve a la sesión.
+            </li>
+            <li>
+              <b>Ciclo de vida</b>: se muestra al iniciar o reanudar, se quita al finalizar o descartar, y se repone al
+              abrir la app si Android 14 dejó que la deslizaras.
+            </li>
+            <li>
+              <b>Permiso</b> <code>POST_NOTIFICATIONS</code> (Android 13+), pedido la primera vez que inicias una
+              rutina; si lo deniegas, la app funciona igual.
+            </li>
+          </ol>
+          <div class="row">
+            <span class="pill risk">Riesgo: permisos y código nativo</span><span class="pill">≈ 1–2 sesiones</span
+            ><span class="pill">Solo Android</span>
+          </div>
+        </section>
+
+        <section class="card full" aria-labelledby="alt">
+          <h2 id="alt">Por qué un módulo propio para la notificación</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Opción</th>
+                <th>Cronómetro en vivo</th>
+                <th>Mantenimiento</th>
+                <th>Veredicto</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Módulo propio (Kotlin, ~150 líneas)</td>
+                <td>Sí, nativo de Android</td>
+                <td>Nuestro, sin dependencias</td>
+                <td><b style="color: var(--accent)">Recomendado</b></td>
+              </tr>
+              <tr>
+                <td>expo-notifications</td>
+                <td>No: no expone <code>setUsesChronometer</code>; habría que actualizarla cada segundo</td>
+                <td>Expo</td>
+                <td>No cumple el requisito</td>
+              </tr>
+              <tr>
+                <td>Notifee</td>
+                <td>Sí</td>
+                <td>Archivado por Invertase en abril de 2026</td>
+                <td>Descartado</td>
+              </tr>
+              <tr>
+                <td>react-native-notify-kit (fork de Notifee)</td>
+                <td>Sí</td>
+                <td>Un único mantenedor; dependencia grande</td>
+                <td>Alternativa si prefieres no mantener Kotlin</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card full" aria-labelledby="dec">
+          <h2 id="dec">Decisiones que necesito de ti</h2>
+          <div class="decisions">
+            <div class="q">
+              <b>¿Qué diseño de fantasmas?</b>A · filas en la tabla, B · franja «Última vez» o C · columna
+              «Anterior».<span class="rec">Recomiendo A: es lo que describiste («como series ya agregadas»).</span>
+            </div>
+            <div class="q">
+              <b>«Última sesión», ¿de qué?</b>La última vez que hiciste ese ejercicio en cualquier rutina, o solo en
+              esta rutina.<span class="rec"
+                >Recomiendo cualquier rutina: si haces sentadilla en dos rutinas, te interesa la más reciente.</span
+              >
+            </div>
+            <div class="q">
+              <b>Botón «Finalizar» de la notificación</b>Abrir la app con la confirmación, o finalizar directamente sin
+              abrirla.<span class="rec"
+                >Recomiendo abrir con confirmación: finalizar sin querer no se puede deshacer fácilmente.</span
+              >
+            </div>
+            <div class="q">
+              <b>¿«Añadir serie» copia el fantasma?</b>Hoy copia tu última serie. Podría precargar los valores de la
+              fantasma (sigue siendo solo informativa).<span class="rec"
+                >Recomiendo mantenerlo como hoy, tal como pediste («únicamente informativas»).</span
+              >
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

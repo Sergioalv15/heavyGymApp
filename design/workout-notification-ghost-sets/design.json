@@ -1,0 +1,41 @@
+{
+  "title": "Notificación de entreno y series fantasma",
+  "brief": "Notificación fija con el tiempo del entreno activo y botón Finalizar; series fantasma informativas en cada ejercicio con las marcas de la última sesión o, si faltan, la mejor marca. Más el plan de implementación.",
+  "artboards": [
+    {
+      "file": "01-notificacion-activa.html",
+      "title": "Notificación del entreno activo",
+      "tradeoff": "Cronómetro nativo sin consumo; Finalizar pasa por la app para confirmar (un toque más, cero finales accidentales)",
+      "width": 1240,
+      "height": 900
+    },
+    {
+      "file": "02-filas-fantasma.html",
+      "title": "A · Filas fantasma en la tabla (recomendada)",
+      "tradeoff": "Comparación serie a serie donde escribes; hay que diferenciar bien fantasma de real",
+      "width": 900,
+      "height": 920
+    },
+    {
+      "file": "03-franja-ultima-vez.html",
+      "title": "B · Franja «Última vez»",
+      "tradeoff": "Cero confusión y tabla intacta; la relación serie a serie queda en tu memoria",
+      "width": 900,
+      "height": 920
+    },
+    {
+      "file": "04-columna-anterior.html",
+      "title": "C · Columna «Anterior»",
+      "tradeoff": "Referencia pegada a cada fila incluso tras registrarla; campos más estrechos para el dedo",
+      "width": 900,
+      "height": 920
+    },
+    {
+      "file": "05-plan-implementacion.html",
+      "title": "Plan de implementación",
+      "tradeoff": "Dos entregas independientes: fantasmas (bajo riesgo) y notificación nativa (permisos y Kotlin)",
+      "width": 1280,
+      "height": 1180
+    }
+  ]
+}
