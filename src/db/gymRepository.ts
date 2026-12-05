@@ -242,6 +242,12 @@ export type AddSetToSessionExerciseInput = {
   rir?: number | null;
 };
 
+export type UpdateSessionTimesInput = {
+  sessionId: number;
+  startedAt: string;
+  completedAt: string;
+};
+
 export type UpdateSetInput = {
   setId: number;
   weight: number | null;
@@ -809,7 +815,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
          routine_name_snapshot,
          started_at,
          completed_at,
-         CAST((julianday(completed_at) - julianday(started_at)) * 24 * 60 AS INTEGER) AS duration_minutes
+         CAST(ROUND((julianday(completed_at) - julianday(started_at)) * 24 * 60) AS INTEGER) AS duration_minutes
        FROM workout_sessions
        WHERE status = 'completed' AND completed_at IS NOT NULL
        ORDER BY completed_at DESC;`
@@ -818,9 +824,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     return rows.map(mapCompletedSessionSummaryRow);
   };
 
-  const assertSessionExerciseBelongsToActiveSession = async (
-    sessionExerciseId: number
-  ): Promise<{ sessionId: number }> => {
+  const assertSessionExerciseExists = async (sessionExerciseId: number): Promise<{ sessionId: number }> => {
     const row = await db.getFirstAsync<SessionStatusRow>(
       `SELECT
          ws.id AS session_id,
@@ -833,19 +837,13 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     );
 
     if (row == null) {
-      throw new Error('No encontramos el ejercicio dentro de la sesión activa.');
-    }
-
-    if (row.status !== 'active') {
-      throw new Error('No se puede modificar una sesión ya finalizada.');
+      throw new Error('No encontramos el ejercicio dentro de la sesión.');
     }
 
     return { sessionId: row.session_id };
   };
 
-  const assertSetBelongsToActiveSession = async (
-    setId: number
-  ): Promise<{ sessionId: number; sessionExerciseId: number }> => {
+  const assertSetExists = async (setId: number): Promise<{ sessionId: number; sessionExerciseId: number }> => {
     const row = await db.getFirstAsync<{
       session_id: number;
       session_exercise_id: number;
@@ -865,10 +863,6 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
     if (row == null) {
       throw new Error('No encontramos la serie solicitada.');
-    }
-
-    if (row.status !== 'active') {
-      throw new Error('No se puede modificar una sesión ya finalizada.');
     }
 
     return {
@@ -965,7 +959,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const addSetToSessionExercise = async (input: AddSetToSessionExerciseInput): Promise<number> => {
     return runExclusiveTransaction(db, async () => {
-      await assertSessionExerciseBelongsToActiveSession(input.sessionExerciseId);
+      await assertSessionExerciseExists(input.sessionExerciseId);
 
       const lastSet = await db.getFirstAsync<LastSetRow>(
         `SELECT
@@ -1014,7 +1008,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const updateSet = async (input: UpdateSetInput): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
-      await assertSetBelongsToActiveSession(input.setId);
+      await assertSetExists(input.setId);
       validateSetMetrics(input.weight, input.reps, input.rir);
 
       const now = nowIso();
@@ -1033,7 +1027,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const deleteSet = async (setId: number): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
-      const ownership = await assertSetBelongsToActiveSession(setId);
+      const ownership = await assertSetExists(setId);
 
       await db.runAsync('DELETE FROM sets WHERE id = ?;', setId);
 
@@ -1143,8 +1137,65 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     });
   };
 
+  const removeSessionExercise = async (sessionExerciseId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      await assertSessionExerciseExists(sessionExerciseId);
+      // Sets go with it through ON DELETE CASCADE.
+      await db.runAsync('DELETE FROM session_exercises WHERE id = ?;', sessionExerciseId);
+    });
+  };
+
+  const updateSessionTimes = async (input: UpdateSessionTimesInput): Promise<void> => {
+    const startedMs = Date.parse(input.startedAt);
+    const completedMs = Date.parse(input.completedAt);
+    if (!Number.isFinite(startedMs) || !Number.isFinite(completedMs)) {
+      throw new Error('La fecha u hora no es válida.');
+    }
+    if (completedMs <= startedMs) {
+      throw new Error('La hora de fin debe ser posterior a la de inicio.');
+    }
+
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<SessionStatusRow>(
+        'SELECT id AS session_id, status FROM workout_sessions WHERE id = ? LIMIT 1;',
+        input.sessionId
+      );
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      if (current.status !== 'completed') {
+        throw new Error('Solo se pueden cambiar las horas de un entreno finalizado.');
+      }
+
+      await db.runAsync(
+        `UPDATE workout_sessions
+         SET started_at = ?, completed_at = ?, updated_at = ?
+         WHERE id = ?;`,
+        new Date(startedMs).toISOString(),
+        new Date(completedMs).toISOString(),
+        nowIso(),
+        input.sessionId
+      );
+    });
+  };
+
+  /** Deletes a session of any status (discard an active one or remove a finished one) with its exercises and sets. */
+  const deleteWorkoutSession = async (sessionId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<IdRow>('SELECT id FROM workout_sessions WHERE id = ? LIMIT 1;', sessionId);
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      // session_exercises and sets go with it through ON DELETE CASCADE.
+      await db.runAsync('DELETE FROM workout_sessions WHERE id = ?;', sessionId);
+    });
+  };
+
   return {
     addSetToSessionExercise,
+    deleteWorkoutSession,
+    removeSessionExercise,
+    updateSessionTimes,
     createExercise,
     deleteExercise,
     deleteRoutine,
