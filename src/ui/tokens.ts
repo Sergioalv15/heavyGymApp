@@ -25,6 +25,8 @@ export type SemanticColors = {
   danger: string;
   warning: string;
   scrim: string;
+  /** Thumb of on/off switches (white on both palettes, like the platform). */
+  switchThumb: string;
 };
 
 export const palettes: Record<ColorScheme, SemanticColors> = {
@@ -43,7 +45,8 @@ export const palettes: Record<ColorScheme, SemanticColors> = {
     success: '#30D158',
     danger: '#FF453A',
     warning: '#FFD60A',
-    scrim: 'rgba(0,0,0,0.5)'
+    scrim: 'rgba(0,0,0,0.5)',
+    switchThumb: '#FFFFFF'
   },
   light: {
     background: '#F2F2F7',
@@ -62,7 +65,8 @@ export const palettes: Record<ColorScheme, SemanticColors> = {
     // Not in the brief: iOS-style dark amber, legible on white.
     warning: '#B25000',
     // Not in the brief: lighter scrim over the light palette.
-    scrim: 'rgba(0,0,0,0.4)'
+    scrim: 'rgba(0,0,0,0.4)',
+    switchThumb: '#FFFFFF'
   }
 };
 

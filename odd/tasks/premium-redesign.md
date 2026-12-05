@@ -34,7 +34,7 @@ Branch `feat/premium-redesign`, based on `feat/hallmark-redesign` (36c5ea6) + 6c
 - T5 — S5 — Routines + exercises: routine list/editor (reorder, add exercises via sheet), exercise library/browser/editor — commit: (feat(routines,exercises))
 - T6 — S5 — Home + history + settings: dashboard, history calendar/list/detail, settings — commit: (feat(home,history,settings))
 - T7 — S4, S5 — Performance pass: list virtualization, memoization, DB call dedupe, transitions; after-measurement vs T0 — commit: b3774cc (L13)
-- T8 — S7 — Verification: checks + independent verify + device walkthrough — commit: _pending_
+- T8 — S7 — Verification: checks + independent verify + device walkthrough — commit: (fix(ui): tokens-only colours) (L14)
 
 ## Log
 
@@ -55,3 +55,10 @@ Branch `feat/premium-redesign`, based on `feat/hallmark-redesign` (36c5ea6) + 6c
   - uiautomator cannot dump while the session timer ticks (no idle); measurements use fixed tab coordinates (measure2.sh, measure-session.sh in heavy-perf/).
 - L12 — T7 perf pass b3774cc (session list as ScrollView, UI-thread scroll offset, timer paused off-screen, no row entering animations on mount, hoisted layout configs, plain swipe action, getActiveSessionSummary). Re-measurement after an emulator restart was invalid: environment degraded progressively (load 5–7, sensors HAL ~48 % CPU); in an interleaved A/B/C run all builds drifted from ~50 % to 80–96 % janky, baseline included (vs 7.7 % earlier). No conclusion drawn from those runs; cold-boot retry in progress.
 - L13 — T7 clean measurement (emulator cold-booted without snapshot, load < 1.0 before each run, interleaved builds). Session scroll: baseline 4.98 % / 0.14 % janky, p50 5–6, p90 17–18, p99 18 ms; pre-pass after 4.76 %, 6/18/18; b3774cc 4.38 % / 4.75 %, 6/18/18 — parity, no measurable gain from the pass. Tabs: baseline 5.54 % / 4.30 % janky, p50 17, p90 22–24, p99 34, slow UI 13/7, cold start 512/304/318/394 and 837/351/327/333 ms; b3774cc 4.70 % / 4.16 %, p50 17, p90 21–24, p99 31–38, slow UI 4/5, cold start 320/314/305/294 and 361/330/455/320 ms. Verdict: slight improvement in tab jank and UI-thread stalls, cold start comparable or slightly better; L11's larger gap was partly environment noise. ~95 % of frames within the 16.7 ms budget on the emulator; 60 FPS on every frame is not met; no physical-device measurement.
+- L14 — T8 independent verify (gentle-ai-verify): PASS, no blockers. tsc clean; jest 14 suites/176; eslint 0 errors (6 pre-existing require warnings in dailySteps.ts); web + android export OK; routes, repository usage, schema, baseline testIDs and a11y labels preserved; all T1 fixes present; dependency changes justified. Advisories and outcome:
+  1. Colour literals in src/ui/Toast.tsx and src/ui/ListGroup.tsx → fixed: toast reads palettes.dark (inverted over light), new token `switchThumb`; regression test src/ui/colorLiterals.test.ts (RED listed both files, GREEN 177/177).
+  2. Entrenar empty/error copy reworded in T3 (app/(tabs)/train.tsx ~396–413: "No tenés rutinas disponibles", "No pudimos cargar tus rutinas", "Para empezar a entrenar…", "Crea tu rutina") — recorded here as an intentional T3 rewording.
+  3. Skeleton pulse loop 900 ms (outside 120–300 ms; disabled under reduced motion) — accepted: ambient loop, not a transition.
+  4. Orphan cleanup only covers routine_exercises; pre-existing orphan sets/session_exercises stay unreachable — left as is (no user-visible effect).
+  5. Failed set delete restores the exercise's previous sets; a set completed meanwhile flickers until the background reload — accepted edge case.
+  6. Set delete only via swipe or a11y action, hard to discover on web — open follow-up.

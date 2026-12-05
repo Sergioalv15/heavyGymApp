@@ -159,7 +159,7 @@ export const ListRow = ({
             }}
             disabled={disabled}
             trackColor={{ true: c.accent, false: c.fill }}
-            thumbColor="#FFFFFF"
+            thumbColor={c.switchThumb}
             ios_backgroundColor={c.fill}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"

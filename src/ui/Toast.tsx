@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/theme';
 import { easing } from './motion';
 import { Text } from './Text';
-import { motion } from './tokens';
+import { motion, palettes } from './tokens';
 
 export type ToastOptions = {
   message: string;
@@ -82,9 +82,11 @@ const ToastView = ({ toast, onDismiss }: { toast: ToastState; onDismiss: () => v
   const { theme, mode } = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
-  const bg = mode === 'dark' ? c.surfaceRaised : '#1F1F22';
-  const fg = mode === 'dark' ? c.text : '#F5F5F7';
-  const actionColor = mode === 'dark' ? c.accent : '#FF6A1F';
+  // The toast is always dark (inverted over the light palette), like native snackbars.
+  const inverse = mode === 'dark' ? c : palettes.dark;
+  const bg = inverse.surfaceRaised;
+  const fg = inverse.text;
+  const actionColor = inverse.accent;
   const tint = toast.tone === 'success' ? c.success : toast.tone === 'danger' ? c.danger : null;
 
   return (
