@@ -46,8 +46,8 @@ export async function getDailySteps(): Promise<number | null> {
         timeRangeFilter: {
           operator: 'between',
           startTime: startOfToday(now).toISOString(),
-          endTime: now.toISOString(),
-        },
+          endTime: now.toISOString()
+        }
       });
 
       return result?.records?.reduce((sum: number, r: any) => sum + (r.count ?? 0), 0) ?? null;

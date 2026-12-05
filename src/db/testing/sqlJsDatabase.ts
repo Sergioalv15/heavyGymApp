@@ -5,8 +5,7 @@ import { initDatabase } from '@/src/db/migrations';
 
 type Params = (string | number | null)[];
 
-const toParams = (args: unknown[]): Params =>
-  (args.length === 1 && Array.isArray(args[0]) ? args[0] : args) as Params;
+const toParams = (args: unknown[]): Params => (args.length === 1 && Array.isArray(args[0]) ? args[0] : args) as Params;
 
 /**
  * Test-only adapter: a real in-memory SQLite (sql.js, pure wasm) behind the subset of the

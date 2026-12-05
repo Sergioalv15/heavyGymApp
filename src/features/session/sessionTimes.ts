@@ -9,8 +9,7 @@ export type SessionTimeFields = {
 };
 
 export type ParsedSessionTimes =
-  | { ok: true; startedAt: string; completedAt: string; endsNextDay: boolean }
-  | { ok: false; message: string };
+  { ok: true; startedAt: string; completedAt: string; endsNextDay: boolean } | { ok: false; message: string };
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 

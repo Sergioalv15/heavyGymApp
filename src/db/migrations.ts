@@ -35,9 +35,7 @@ const ensureAppSettingsTable = async (db: SQLiteDatabase): Promise<void> => {
 };
 
 const ensureIndexes = async (db: SQLiteDatabase): Promise<void> => {
-  await db.execAsync(
-    'CREATE INDEX IF NOT EXISTS idx_exercises_muscle_group ON exercises(muscle_group);'
-  );
+  await db.execAsync('CREATE INDEX IF NOT EXISTS idx_exercises_muscle_group ON exercises(muscle_group);');
 };
 
 const ensureWorkoutSessionRoutineSnapshot = async (db: SQLiteDatabase): Promise<void> => {
