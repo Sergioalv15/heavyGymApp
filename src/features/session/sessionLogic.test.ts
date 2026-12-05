@@ -1,6 +1,7 @@
 import type { SessionExerciseRecord, WorkoutSessionRecord, WorkoutSetRecord } from '@/src/db/gymRepository';
 
 import {
+  collectDirtyDrafts,
   draftFromSet,
   formatFinishSummary,
   formatVolumeKg,
@@ -234,5 +235,55 @@ describe('isHeaderInView', () => {
   it('treats an unmeasured header (Infinity) and overscroll (negative offset) as visible', () => {
     expect(isHeaderInView(5000, Number.POSITIVE_INFINITY)).toBe(true);
     expect(isHeaderInView(-40, 120)).toBe(true);
+  });
+});
+
+describe('collectDirtyDrafts', () => {
+  const set = (id: number, weight: number | null, reps: number | null, rir: number | null): WorkoutSetRecord => ({
+    id,
+    setIndex: id,
+    weight,
+    reps,
+    rir,
+    completedAt: null,
+    createdAt: T0,
+    updatedAt: T1
+  });
+  const session = {
+    exercises: [
+      {
+        id: 1,
+        sessionId: 1,
+        exerciseId: 1,
+        exerciseNameSnapshot: 'A',
+        position: 0,
+        createdAt: T0,
+        sets: [set(10, 100, 5, 2), set(11, 100, 5, 2)]
+      }
+    ]
+  } as unknown as WorkoutSessionRecord;
+
+  it('returns only drafts that change a stored set, parsed', () => {
+    const drafts = new Map([
+      [10, { weight: '102,5', reps: '5', rir: '2' }],
+      [11, { weight: '100', reps: '5', rir: '2' }],
+      [99, { weight: '1', reps: '1', rir: '1' }]
+    ]);
+    expect(collectDirtyDrafts(session, drafts)).toEqual({
+      ok: true,
+      updates: [{ setId: 10, values: { weight: 102.5, reps: 5, rir: 2 } }]
+    });
+  });
+
+  it('fails with the validation message of the first invalid draft', () => {
+    const drafts = new Map([[11, { weight: '100', reps: '5.5', rir: '2' }]]);
+    expect(collectDirtyDrafts(session, drafts)).toEqual({
+      ok: false,
+      message: 'Las repeticiones deben ser un número entero.'
+    });
+  });
+
+  it('returns no updates when nothing changed', () => {
+    expect(collectDirtyDrafts(session, new Map())).toEqual({ ok: true, updates: [] });
   });
 });

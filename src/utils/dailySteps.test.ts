@@ -29,7 +29,12 @@ const rn = {
   }
 };
 type HealthConnectMock = Record<
-  'getSdkStatus' | 'initialize' | 'getGrantedPermissions' | 'requestPermission' | 'readRecords' | 'openHealthConnectSettings',
+  | 'getSdkStatus'
+  | 'initialize'
+  | 'getGrantedPermissions'
+  | 'requestPermission'
+  | 'readRecords'
+  | 'openHealthConnectSettings',
   jest.Mock
 >;
 type PedometerMock = Record<

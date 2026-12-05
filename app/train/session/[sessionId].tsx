@@ -15,6 +15,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { createGymRepository, type WorkoutSessionRecord, type WorkoutSetRecord } from '@/src/db/gymRepository';
 import {
+  collectDirtyDrafts,
   formatFinishSummary,
   isDraftDirty,
   isHeaderInView,
@@ -102,6 +103,8 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const [timeFields, setTimeFields] = useState<SessionTimeFields | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [savingTimes, setSavingTimes] = useState(false);
+  /** Set once the screen is being left on purpose (saved or deleted), so the back guard lets it go. */
+  const leavingRef = useRef(false);
 
   /** Latest session, updated synchronously with every change so stable callbacks can read it. */
   const sessionRef = useRef<WorkoutSessionRecord | null>(null);
@@ -363,6 +366,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
     }
 
     setDeleting(true);
+    leavingRef.current = true;
     try {
       await serial(() =>
         active ? repository.discardActiveSession(current.id) : repository.deleteWorkoutSession(current.id)
@@ -371,6 +375,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
       toast.show({ message: active ? 'Entrenamiento descartado.' : 'Entreno eliminado.' });
       router.replace(active ? '/(tabs)/train' : '/(tabs)/history');
     } catch (error) {
+      leavingRef.current = false;
       setDeleting(false);
       showError(toUserMessage(error, 'No pudimos eliminar el entreno.'));
     }
@@ -448,6 +453,42 @@ export default function SessionDetailScreen(): React.JSX.Element {
     }
   }, [refreshSilently, repository, serial, timeFields]);
 
+  /** Edit mode: saves the rows typed but not confirmed with ✓. False (and an error toast) when one is invalid. */
+  const saveDirtyDrafts = useCallback(async (): Promise<boolean> => {
+    const current = sessionRef.current;
+    if (current == null) {
+      return true;
+    }
+    const collected = collectDirtyDrafts(current, draftsRef.current);
+    if (!collected.ok) {
+      triggerHaptic('warning');
+      showError(collected.message);
+      return false;
+    }
+    try {
+      for (const update of collected.updates) {
+        await serial(() => repository.updateSet({ setId: update.setId, ...update.values }));
+        draftsRef.current.delete(update.setId);
+      }
+      // Also waits for any ✓ still in flight.
+      await serial(async () => undefined);
+      return true;
+    } catch (error) {
+      showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
+      return false;
+    }
+  }, [repository, serial, showError]);
+
+  const handleFinishEditing = useCallback(async (): Promise<void> => {
+    if (!(await saveDirtyDrafts())) {
+      return;
+    }
+    leavingRef.current = true;
+    // Back to the history (its focus reload picks up changed dates); a deep link would open the old day.
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/history');
+  }, [router, saveDirtyDrafts]);
+
   const handleToggle = useCallback((exerciseId: number) => {
     setCollapsed((previous) => {
       const next = new Set(previous);
@@ -492,6 +533,29 @@ export default function SessionDetailScreen(): React.JSX.Element {
 
   /** A finished session opened from the history with "Editar". */
   const editing = session != null && session.status === 'completed' && params.edit === '1';
+
+  // Edit mode: leaving with back (button or gesture) saves unconfirmed rows first, like "Listo".
+  useEffect(() => {
+    if (!editing) {
+      return undefined;
+    }
+    return navigation.addListener('beforeRemove', (event) => {
+      const current = sessionRef.current;
+      if (leavingRef.current || current == null) {
+        return;
+      }
+      const collected = collectDirtyDrafts(current, draftsRef.current);
+      if (collected.ok && collected.updates.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      void saveDirtyDrafts().then((saved) => {
+        if (!saved) return;
+        leavingRef.current = true;
+        navigation.dispatch(event.data.action);
+      });
+    });
+  }, [editing, navigation, saveDirtyDrafts]);
   const readOnly = session == null || finishing || deleting || (session.status !== 'active' && !editing);
 
   const summary = useMemo(() => (session == null ? null : summarizeSession(session)), [session]);
@@ -666,9 +730,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
             disabled={deleting}
             testID="finish-editing"
             onPress={() => {
-              // Back to the history (its focus reload picks up changed dates); a deep link would open the old day.
-              if (router.canGoBack()) router.back();
-              else router.replace('/(tabs)/history');
+              void handleFinishEditing();
             }}
             style={styles.fill}
           />
