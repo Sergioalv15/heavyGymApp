@@ -35,6 +35,8 @@ export type SessionExerciseSectionProps = {
   onComplete: (setId: number, draft: SetDraft) => void;
   onDelete: (setId: number) => void;
   onFieldFocus: () => void;
+  /** When set (editing a finished session), shows "Quitar ejercicio". */
+  onRemove?: ((exerciseId: number) => void) | undefined;
 };
 
 /** Column titles of the set table (Serie | kg | Reps | RIR | ✓). No "Anterior": the data layer has no previous values. */
@@ -74,7 +76,8 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
   onDraftChange,
   onComplete,
   onDelete,
-  onFieldFocus
+  onFieldFocus,
+  onRemove
 }: SessionExerciseSectionProps): React.JSX.Element {
   const { theme } = useTheme();
   const reducedMotion = useReducedMotion();
@@ -150,6 +153,18 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
               accessibilityHint="Añade una serie con los valores de la última"
               onPress={() => onAddSet(exercise.id)}
               style={{ marginTop: theme.space.xs }}
+            />
+          )}
+          {readOnly || onRemove == null ? null : (
+            <Button
+              label="Quitar ejercicio"
+              icon="trash-outline"
+              variant="tertiary"
+              size="sm"
+              haptic={null}
+              accessibilityHint="Quita este ejercicio y sus series del entreno"
+              testID={`remove-session-exercise-${exercise.id}`}
+              onPress={() => onRemove(exercise.id)}
             />
           )}
         </Animated.View>

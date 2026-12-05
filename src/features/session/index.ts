@@ -9,3 +9,4 @@ export {
 } from './SessionExerciseSection';
 export { SessionSetRow, SET_TABLE, type SessionSetRowProps } from './SessionSetRow';
 export * from './sessionLogic';
+export * from './sessionTimes';

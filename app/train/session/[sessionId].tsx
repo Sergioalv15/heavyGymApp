@@ -20,25 +20,30 @@ import {
   isHeaderInView,
   isSetCompleted,
   mergeSessionRecords,
+  parseSessionTimeFields,
   parseSetDraft,
   removeSetAndReindex,
   replaceSetRecord,
   SessionExerciseSection,
   SessionExerciseSkeleton,
   summarizeSession,
+  toSessionTimeFields,
   useElapsedSeconds,
   useKeyboardFocus,
   withSetValues,
+  type SessionTimeFields,
   type SetDraft
 } from '@/src/features/session';
 import { useTheme } from '@/src/theme';
 import {
+  BottomSheet,
   Button,
   EmptyState,
   ErrorState,
   Screen,
   Skeleton,
   Text,
+  TextField,
   triggerHaptic,
   useReducedMotion,
   useToast
@@ -75,7 +80,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const reducedMotion = useReducedMotion();
-  const params = useLocalSearchParams<{ sessionId?: string }>();
+  const params = useLocalSearchParams<{ sessionId?: string; edit?: string }>();
 
   const sessionId = Number(params.sessionId);
   const isValidSessionId = Number.isInteger(sessionId) && sessionId > 0;
@@ -86,6 +91,11 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set());
   const [addingExerciseId, setAddingExerciseId] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  /** Open "Fecha y hora" sheet fields; null while closed. */
+  const [timeFields, setTimeFields] = useState<SessionTimeFields | null>(null);
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [savingTimes, setSavingTimes] = useState(false);
 
   /** Latest session, updated synchronously with every change so stable callbacks can read it. */
   const sessionRef = useRef<WorkoutSessionRecord | null>(null);
@@ -191,7 +201,8 @@ export default function SessionDetailScreen(): React.JSX.Element {
     async (setId: number, draft: SetDraft): Promise<void> => {
       const current = sessionRef.current;
       const target = findSet(current, setId);
-      if (current == null || current.status !== 'active' || target == null) {
+      // The ✓ only exists while the screen is editable: an active session or a finished one in edit mode.
+      if (current == null || target == null) {
         return;
       }
 
@@ -294,7 +305,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
 
     const confirmed = await confirmAsync({
       title: 'Finalizar entrenamiento',
-      message: '¿Querés finalizar la sesión? Después de finalizarla no vas a poder editar las series.',
+      message: '¿Quieres finalizar la sesión? Podrás corregirla después desde el historial.',
       confirmLabel: 'Finalizar',
       cancelLabel: 'Seguir entrenando'
     });
@@ -316,6 +327,119 @@ export default function SessionDetailScreen(): React.JSX.Element {
     }
   }, [repository, router, serial, showError, toast]);
 
+  /** Discards an active session or deletes a finished one, with its exercises and sets. */
+  const handleDeleteSession = useCallback(async (): Promise<void> => {
+    const current = sessionRef.current;
+    if (current == null) {
+      return;
+    }
+    const active = current.status === 'active';
+
+    const confirmed = await confirmAsync(
+      active
+        ? {
+            title: 'Descartar entrenamiento',
+            message: 'Se borrará esta sesión y las series registradas. No aparecerá en el historial.',
+            confirmLabel: 'Descartar',
+            cancelLabel: 'Seguir entrenando',
+            destructive: true
+          }
+        : {
+            title: 'Eliminar entreno',
+            message: 'Se borrará este entreno del historial con todas sus series. Esta acción no se puede deshacer.',
+            confirmLabel: 'Eliminar',
+            cancelLabel: 'Cancelar',
+            destructive: true
+          }
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      await serial(() => repository.deleteWorkoutSession(current.id));
+      triggerHaptic('warning');
+      toast.show({ message: active ? 'Entrenamiento descartado.' : 'Entreno eliminado.' });
+      router.replace(active ? '/(tabs)/train' : '/(tabs)/history');
+    } catch (error) {
+      setDeleting(false);
+      showError(toUserMessage(error, 'No pudimos eliminar el entreno.'));
+    }
+  }, [repository, router, serial, showError, toast]);
+
+  const handleRemoveExercise = useCallback(
+    async (sessionExerciseId: number): Promise<void> => {
+      const exercise = sessionRef.current?.exercises.find((item) => item.id === sessionExerciseId);
+      if (exercise == null) {
+        return;
+      }
+      const confirmed = await confirmAsync({
+        title: 'Quitar ejercicio',
+        message: `Se quitará ${exercise.exerciseNameSnapshot} y sus series de este entreno.`,
+        confirmLabel: 'Quitar',
+        cancelLabel: 'Cancelar',
+        destructive: true
+      });
+      if (!confirmed) {
+        return;
+      }
+
+      try {
+        await serial(() => repository.removeSessionExercise(sessionExerciseId));
+        triggerHaptic('warning');
+        applySession((s) =>
+          s == null ? s : { ...s, exercises: s.exercises.filter((item) => item.id !== sessionExerciseId) }
+        );
+        for (const set of exercise.sets) draftsRef.current.delete(set.id);
+      } catch (error) {
+        showError(toUserMessage(error, 'No pudimos quitar el ejercicio.'));
+        void refreshSilently();
+      }
+    },
+    [applySession, refreshSilently, repository, serial, showError]
+  );
+
+  const openTimesSheet = useCallback(() => {
+    const current = sessionRef.current;
+    if (current?.completedAt == null) {
+      return;
+    }
+    setTimeError(null);
+    setTimeFields(toSessionTimeFields(current.startedAt, current.completedAt));
+  }, []);
+
+  const handleSaveTimes = useCallback(async (): Promise<void> => {
+    const current = sessionRef.current;
+    if (current == null || timeFields == null) {
+      return;
+    }
+    const parsed = parseSessionTimeFields(timeFields);
+    if (!parsed.ok) {
+      triggerHaptic('warning');
+      setTimeError(parsed.message);
+      return;
+    }
+
+    setSavingTimes(true);
+    try {
+      await serial(() =>
+        repository.updateSessionTimes({
+          sessionId: current.id,
+          startedAt: parsed.startedAt,
+          completedAt: parsed.completedAt
+        })
+      );
+      triggerHaptic('success');
+      setTimeFields(null);
+      await refreshSilently();
+    } catch (error) {
+      setTimeError(toUserMessage(error, 'No pudimos guardar la fecha y hora.'));
+    } finally {
+      setSavingTimes(false);
+    }
+  }, [refreshSilently, repository, serial, timeFields]);
+
   const handleToggle = useCallback((exerciseId: number) => {
     setCollapsed((previous) => {
       const next = new Set(previous);
@@ -331,6 +455,10 @@ export default function SessionDetailScreen(): React.JSX.Element {
   );
   const onDelete = useCallback((setId: number) => void handleDeleteSet(setId), [handleDeleteSet]);
   const onAddSet = useCallback((exerciseId: number) => void handleAddSet(exerciseId), [handleAddSet]);
+  const onRemoveExercise = useCallback(
+    (exerciseId: number) => void handleRemoveExercise(exerciseId),
+    [handleRemoveExercise]
+  );
 
   const scrollBy = useCallback(
     (dy: number) => {
@@ -354,10 +482,13 @@ export default function SessionDetailScreen(): React.JSX.Element {
     [headerBottom]
   );
 
-  const readOnly = session == null || session.status !== 'active' || finishing;
+  /** A finished session opened from the history with "Editar". */
+  const editing = session != null && session.status === 'completed' && params.edit === '1';
+  const readOnly = session == null || finishing || deleting || (session.status !== 'active' && !editing);
 
   const summary = useMemo(() => (session == null ? null : summarizeSession(session)), [session]);
   const showFinishBar = session != null && session.status === 'active' && !keyboardVisible;
+  const showEditBar = editing && !keyboardVisible;
   const keyboardOffset = Platform.OS === 'ios' ? headerHeight : 0;
 
   if (status === 'error') {
@@ -401,7 +532,9 @@ export default function SessionDetailScreen(): React.JSX.Element {
       <LayoutAnimationConfig skipEntering>
         <Animated.ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ paddingBottom: showFinishBar ? theme.space.md : insets.bottom + theme.space.xxl }}
+          contentContainerStyle={{
+            paddingBottom: showFinishBar || showEditBar ? theme.space.md : insets.bottom + theme.space.xxl
+          }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
@@ -412,6 +545,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
             completedAt={session.completedAt}
             timerVisible={headerVisible}
             onLayout={handleHeaderLayout}
+            onEditTimes={editing ? openTimesSheet : undefined}
           />
           {session.exercises.length === 0 ? (
             <EmptyState
@@ -438,6 +572,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
                 onComplete={onComplete}
                 onDelete={onDelete}
                 onFieldFocus={ensureFocusedVisible}
+                onRemove={editing ? onRemoveExercise : undefined}
               />
             ))
           )}
@@ -479,8 +614,107 @@ export default function SessionDetailScreen(): React.JSX.Element {
             }}
             style={styles.fill}
           />
+          <Button
+            label="Descartar"
+            variant="tertiary"
+            haptic={null}
+            disabled={finishing || deleting}
+            accessibilityHint="Borra esta sesión sin guardarla en el historial"
+            testID="discard-session"
+            onPress={() => {
+              void handleDeleteSession();
+            }}
+          />
         </View>
       ) : null}
+
+      {showEditBar ? (
+        <View
+          style={[
+            styles.finishBar,
+            {
+              gap: theme.space.md,
+              paddingHorizontal: theme.space.gutter,
+              paddingTop: theme.space.xs,
+              paddingBottom: insets.bottom + theme.space.xs,
+              backgroundColor: theme.colors.background,
+              borderTopColor: theme.colors.separator
+            }
+          ]}
+        >
+          <Button
+            label="Eliminar entreno"
+            variant="destructive"
+            haptic={null}
+            loading={deleting}
+            disabled={deleting}
+            testID="delete-session"
+            onPress={() => {
+              void handleDeleteSession();
+            }}
+          />
+          <Button
+            label="Listo"
+            disabled={deleting}
+            testID="finish-editing"
+            onPress={() => {
+              router.replace(`/(tabs)/history?openSessionId=${session.id}&openRequest=${Date.now()}`);
+            }}
+            style={styles.fill}
+          />
+        </View>
+      ) : null}
+
+      <BottomSheet
+        visible={timeFields != null}
+        onClose={() => setTimeFields(null)}
+        title="Fecha y hora"
+        testID="session-times-sheet"
+      >
+        {timeFields == null ? null : (
+          <View style={{ gap: theme.space.md }}>
+            <TextField
+              label="Fecha (DD/MM/AAAA)"
+              value={timeFields.date}
+              keyboardType="numbers-and-punctuation"
+              onChangeText={(date) => setTimeFields({ ...timeFields, date })}
+              testID="session-times-date"
+            />
+            <View style={[styles.finishBar, { gap: theme.space.md, borderTopWidth: 0 }]}>
+              <TextField
+                label="Inicio (HH:MM)"
+                value={timeFields.start}
+                keyboardType="numbers-and-punctuation"
+                onChangeText={(start) => setTimeFields({ ...timeFields, start })}
+                containerStyle={styles.fill}
+                testID="session-times-start"
+              />
+              <TextField
+                label="Fin (HH:MM)"
+                value={timeFields.end}
+                keyboardType="numbers-and-punctuation"
+                onChangeText={(end) => setTimeFields({ ...timeFields, end })}
+                containerStyle={styles.fill}
+                testID="session-times-end"
+              />
+            </View>
+            {timeError != null ? (
+              <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                {timeError}
+              </Text>
+            ) : null}
+            <Button
+              label="Guardar"
+              loading={savingTimes}
+              disabled={savingTimes}
+              testID="session-times-save"
+              onPress={() => {
+                void handleSaveTimes();
+              }}
+            />
+          </View>
+        )}
+      </BottomSheet>
     </Screen>
   );
 }
@@ -493,6 +727,8 @@ type SessionHeaderProps = {
   /** The header is on screen; the live timer only ticks then. */
   timerVisible: boolean;
   onLayout: (event: LayoutChangeEvent) => void;
+  /** Edit mode only: opens the "Fecha y hora" sheet. */
+  onEditTimes?: (() => void) | undefined;
 };
 
 /**
@@ -505,7 +741,8 @@ const SessionHeader = memo(function SessionHeader({
   startedAt,
   completedAt,
   timerVisible,
-  onLayout
+  onLayout,
+  onEditTimes
 }: SessionHeaderProps): React.JSX.Element {
   const { theme } = useTheme();
   const active = status === 'active';
@@ -542,6 +779,17 @@ const SessionHeader = memo(function SessionHeader({
         Inicio: {formatDateTime(startedAt)}
         {completedAt != null ? ` · Fin: ${formatDateTime(completedAt)}` : ''}
       </Text>
+      {onEditTimes != null ? (
+        <Button
+          label="Cambiar fecha y hora"
+          icon="calendar-outline"
+          variant="secondary"
+          size="sm"
+          testID="edit-session-times"
+          onPress={onEditTimes}
+          style={{ alignSelf: 'flex-start', marginTop: theme.space.xs }}
+        />
+      ) : null}
     </View>
   );
 });

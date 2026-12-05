@@ -48,8 +48,10 @@ import {
   Skeleton,
   Surface,
   Text,
-  triggerHaptic
+  triggerHaptic,
+  useToast
 } from '@/src/ui';
+import { confirmAsync } from '@/src/utils/confirm';
 import { dateKeyToDate, formatDateLabel, formatDurationMinutes, formatTime, toLocalDateKey } from '@/src/utils/date';
 import { getSpainNationalHoliday } from '@/src/utils/spainHolidays';
 import { toUserMessage } from '@/src/utils/userError';
@@ -191,7 +193,14 @@ const DayDetailSkeleton = (): React.JSX.Element => {
 };
 
 /** One finished session in the day sheet: routine, times, totals, then exercises with their set lines. */
-const SessionDetail = ({ session }: { session: WorkoutSessionRecord }): React.JSX.Element => {
+type SessionDetailProps = {
+  session: WorkoutSessionRecord;
+  deleting: boolean;
+  onEdit: (sessionId: number) => void;
+  onDelete: (sessionId: number) => void;
+};
+
+const SessionDetail = ({ session, deleting, onEdit, onDelete }: SessionDetailProps): React.JSX.Element => {
   const { theme } = useTheme();
   const end = session.completedAt ?? session.updatedAt;
   const minutes = Math.floor((new Date(end).getTime() - new Date(session.startedAt).getTime()) / 60000);
@@ -235,6 +244,30 @@ const SessionDetail = ({ session }: { session: WorkoutSessionRecord }): React.JS
           )}
         </View>
       ))}
+      <View style={[styles.sessionActions, { gap: theme.space.sm }]}>
+        <Button
+          label="Editar"
+          icon="create-outline"
+          variant="secondary"
+          size="sm"
+          disabled={deleting}
+          accessibilityLabel={`Editar entreno ${session.routineNameSnapshot ?? 'sin rutina'}`}
+          testID={`edit-session-${session.id}`}
+          onPress={() => onEdit(session.id)}
+        />
+        <Button
+          label="Eliminar"
+          icon="trash-outline"
+          variant="tertiary"
+          size="sm"
+          haptic={null}
+          loading={deleting}
+          disabled={deleting}
+          accessibilityLabel={`Eliminar entreno ${session.routineNameSnapshot ?? 'sin rutina'}`}
+          testID={`delete-session-${session.id}`}
+          onPress={() => onDelete(session.id)}
+        />
+      </View>
     </View>
   );
 };
@@ -383,6 +416,57 @@ export default function HistoryTabScreen(): React.JSX.Element {
   const closeDayDetail = useCallback((): void => {
     setIsDetailOpen(false);
   }, []);
+
+  const toast = useToast();
+  const [deletingSessionId, setDeletingSessionId] = useState<number | null>(null);
+
+  const handleEditSession = useCallback(
+    (sessionId: number): void => {
+      setIsDetailOpen(false);
+      router.push(`/train/session/${sessionId}?edit=1`);
+    },
+    [router]
+  );
+
+  const handleDeleteSession = useCallback(
+    async (sessionId: number): Promise<void> => {
+      const confirmed = await confirmAsync({
+        title: 'Eliminar entreno',
+        message: 'Se borrará este entreno del historial con todas sus series. Esta acción no se puede deshacer.',
+        confirmLabel: 'Eliminar',
+        cancelLabel: 'Cancelar',
+        destructive: true
+      });
+      if (!confirmed) {
+        return;
+      }
+
+      setDeletingSessionId(sessionId);
+      try {
+        await repository.deleteWorkoutSession(sessionId);
+        triggerHaptic('warning');
+        toast.show({ message: 'Entreno eliminado.' });
+        await loadCompletedSessions();
+        const dateKey = selectedDateKey;
+        const dayStillHasSessions =
+          dateKey != null && (groupSessionsByDay(sessionsRef.current).get(dateKey)?.length ?? 0) > 0;
+        if (dateKey != null && dayStillHasSessions) {
+          await ensureDayDetails(dateKey, { force: true });
+        } else {
+          setIsDetailOpen(false);
+        }
+      } catch (error) {
+        toast.show({ message: toUserMessage(error, 'No pudimos eliminar el entreno.'), tone: 'danger' });
+      } finally {
+        setDeletingSessionId(null);
+      }
+    },
+    [ensureDayDetails, loadCompletedSessions, repository, selectedDateKey, toast]
+  );
+  const onDeleteSession = useCallback(
+    (sessionId: number) => void handleDeleteSession(sessionId),
+    [handleDeleteSession]
+  );
 
   // Deep link: /(tabs)/history?openSessionId=…&openRequest=… opens that session's day once per request.
   const openSessionId = Number(params.openSessionId);
@@ -569,7 +653,12 @@ export default function HistoryTabScreen(): React.JSX.Element {
             ? selectedDay.details.map((detail, index) => (
                 <View key={detail.id}>
                   {index > 0 ? <Divider style={{ marginVertical: theme.space.md }} /> : null}
-                  <SessionDetail session={detail} />
+                  <SessionDetail
+                    session={detail}
+                    deleting={deletingSessionId === detail.id}
+                    onEdit={handleEditSession}
+                    onDelete={onDeleteSession}
+                  />
                 </View>
               ))
             : null}
@@ -588,6 +677,7 @@ export default function HistoryTabScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+  sessionActions: { flexDirection: 'row', flexWrap: 'wrap' },
   calendarHeader: { flexDirection: 'row', alignItems: 'center' },
   calendarTitle: { flex: 1 },
   weekRow: { flexDirection: 'row' },
