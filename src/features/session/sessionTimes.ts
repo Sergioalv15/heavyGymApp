@@ -8,7 +8,9 @@ export type SessionTimeFields = {
   end: string;
 };
 
-export type ParsedSessionTimes = { ok: true; startedAt: string; completedAt: string } | { ok: false; message: string };
+export type ParsedSessionTimes =
+  | { ok: true; startedAt: string; completedAt: string; endsNextDay: boolean }
+  | { ok: false; message: string };
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -41,7 +43,7 @@ const parseTime = (value: string): { hours: number; minutes: number } | null => 
   return { hours, minutes };
 };
 
-/** Both times fall on the given day; the end must be after the start. */
+/** The start falls on the given day; an end earlier than the start is on the next day (crossing midnight). */
 export const parseSessionTimeFields = (fields: SessionTimeFields): ParsedSessionTimes => {
   const date = parseDate(fields.date);
   if (date == null) return { ok: false, message: 'Escribe la fecha como DD/MM/AAAA.' };
@@ -51,10 +53,16 @@ export const parseSessionTimeFields = (fields: SessionTimeFields): ParsedSession
   if (start == null || end == null) return { ok: false, message: 'Escribe las horas como HH:MM.' };
 
   const startedAt = new Date(date.year, date.month - 1, date.day, start.hours, start.minutes);
-  const completedAt = new Date(date.year, date.month - 1, date.day, end.hours, end.minutes);
-  if (completedAt.getTime() <= startedAt.getTime()) {
+  const startMinutes = start.hours * 60 + start.minutes;
+  const endMinutes = end.hours * 60 + end.minutes;
+  if (endMinutes === startMinutes) {
     return { ok: false, message: 'La hora de fin debe ser posterior a la de inicio.' };
   }
 
-  return { ok: true, startedAt: startedAt.toISOString(), completedAt: completedAt.toISOString() };
+  const endsNextDay = endMinutes < startMinutes;
+  // Date rolls day 31+1 into the next month/year by itself.
+  const endDay = endsNextDay ? date.day + 1 : date.day;
+  const completedAt = new Date(date.year, date.month - 1, endDay, end.hours, end.minutes);
+
+  return { ok: true, startedAt: startedAt.toISOString(), completedAt: completedAt.toISOString(), endsNextDay };
 };

@@ -64,6 +64,12 @@ const findSet = (session: WorkoutSessionRecord | null, setId: number): WorkoutSe
   return null;
 };
 
+/** The typed end is earlier than the start, so the session crosses midnight. */
+const endsNextDay = (fields: SessionTimeFields): boolean => {
+  const parsed = parseSessionTimeFields(fields);
+  return parsed.ok && parsed.endsNextDay;
+};
+
 /** A fresh ISO stamp guaranteed to differ from `createdAt`, so the optimistic record reads as completed. */
 const optimisticStamp = (createdAt: string): string => {
   const now = new Date().toISOString();
@@ -702,6 +708,11 @@ export default function SessionDetailScreen(): React.JSX.Element {
                 testID="session-times-end"
               />
             </View>
+            {timeError == null && endsNextDay(timeFields) ? (
+              <Text variant="footnote" tone="secondary" testID="session-times-next-day">
+                Termina el día siguiente.
+              </Text>
+            ) : null}
             {timeError != null ? (
               <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
                 {timeError}

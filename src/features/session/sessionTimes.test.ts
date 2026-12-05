@@ -18,7 +18,8 @@ describe('parseSessionTimeFields (S4)', () => {
     expect(parseSessionTimeFields({ date: '30/11/2026', start: '17:00', end: '18:15' })).toEqual({
       ok: true,
       startedAt: local(2026, 11, 30, 17, 0),
-      completedAt: local(2026, 11, 30, 18, 15)
+      completedAt: local(2026, 11, 30, 18, 15),
+      endsNextDay: false
     });
   });
 
@@ -26,7 +27,8 @@ describe('parseSessionTimeFields (S4)', () => {
     expect(parseSessionTimeFields({ date: '1/2/2026', start: '7:00', end: '8:30' })).toEqual({
       ok: true,
       startedAt: local(2026, 2, 1, 7, 0),
-      completedAt: local(2026, 2, 1, 8, 30)
+      completedAt: local(2026, 2, 1, 8, 30),
+      endsNextDay: false
     });
   });
 
@@ -49,13 +51,28 @@ describe('parseSessionTimeFields (S4)', () => {
     });
   });
 
-  it.each([
-    ['18:00', '18:00'],
-    ['18:30', '18:00']
-  ])('rejects an end that is not after the start (%s - %s)', (start, end) => {
-    expect(parseSessionTimeFields({ date: '30/11/2026', start, end })).toEqual({
+  it('rejects an end equal to the start', () => {
+    expect(parseSessionTimeFields({ date: '30/11/2026', start: '18:00', end: '18:00' })).toEqual({
       ok: false,
       message: 'La hora de fin debe ser posterior a la de inicio.'
+    });
+  });
+
+  it('an end earlier than the start finishes the next day (crossing midnight)', () => {
+    expect(parseSessionTimeFields({ date: '30/11/2026', start: '23:30', end: '00:45' })).toEqual({
+      ok: true,
+      startedAt: local(2026, 11, 30, 23, 30),
+      completedAt: local(2026, 12, 1, 0, 45),
+      endsNextDay: true
+    });
+  });
+
+  it('crossing midnight also rolls month and year', () => {
+    expect(parseSessionTimeFields({ date: '31/12/2026', start: '23:00', end: '00:10' })).toEqual({
+      ok: true,
+      startedAt: local(2026, 12, 31, 23, 0),
+      completedAt: local(2027, 1, 1, 0, 10),
+      endsNextDay: true
     });
   });
 });
