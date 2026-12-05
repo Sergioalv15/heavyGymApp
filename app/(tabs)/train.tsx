@@ -1,7 +1,16 @@
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { FlatList, Platform, ScrollView, StyleSheet, View, type ListRenderItem, type ViewStyle } from 'react-native';
+import {
+  FlatList,
+  PermissionsAndroid,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ListRenderItem,
+  type ViewStyle
+} from 'react-native';
 
 import { getMuscleGroupLabel, MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
 import {
@@ -37,6 +46,19 @@ import { toUserMessage } from '@/src/utils/userError';
 type Segment = 'rutinas' | 'ejercicios';
 type LoadStatus = 'loading' | 'success' | 'error';
 type GroupFilter = MuscleGroupValue | 'all';
+
+/**
+ * Android 13+: the ongoing workout notification needs POST_NOTIFICATIONS. Asked when a workout starts; a denial
+ * only hides the notification. Android stops showing the dialog after two denials, so this is cheap to repeat.
+ */
+const requestNotificationPermission = async (): Promise<void> => {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+  try {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  } catch {
+    // Starting the workout never depends on the notification.
+  }
+};
 
 const SEGMENTS: readonly SegmentOption<Segment>[] = [
   { value: 'rutinas', label: 'Rutinas' },
@@ -271,6 +293,8 @@ export default function TrainTabScreen(): React.JSX.Element {
         setStartingRoutineId(routineId);
         setActionError(null);
         const sessionId = await repository.startWorkoutSession({ routineId });
+        await requestNotificationPermission();
+        notifyActiveSessionChanged();
         router.push(`/train/session/${sessionId}`);
       } catch (error) {
         setActionError(toUserMessage(error, 'No pudimos iniciar la sesión. Reintentá en unos segundos.'));

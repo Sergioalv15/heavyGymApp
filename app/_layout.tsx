@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppErrorBoundary } from '@/src/components/ErrorBoundary';
 import { initDatabase } from '@/src/db/migrations';
+import { WorkoutNotificationSync } from '@/src/features/session';
 import { ThemeProvider, useTheme } from '@/src/theme';
 import { palettes, ToastProvider } from '@/src/ui';
 import { initCrashReporting } from '@/src/utils/crashReporting';
@@ -43,6 +44,7 @@ const RootNavigator = (): React.JSX.Element => {
   return (
     <NavigationThemeProvider value={navigationTheme}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <WorkoutNotificationSync />
       <ToastProvider>
         <Stack
           screenOptions={{

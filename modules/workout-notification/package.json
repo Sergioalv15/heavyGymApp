@@ -1,0 +1,7 @@
+{
+  "name": "workout-notification",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ongoing Android notification with a native chronometer for the active workout",
+  "main": "index.ts"
+}

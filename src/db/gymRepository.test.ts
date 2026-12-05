@@ -261,3 +261,54 @@ describe('gymRepository — deleting and discarding sessions', () => {
     expect(updated).toMatchObject({ weight: 105, reps: 5, rir: 1 });
   });
 });
+
+describe('gymRepository — exercise history for ghost sets', () => {
+  it('returns the last completed session sets and the best mark per session exercise', async () => {
+    const { repository, routineId, completedSession } = await setup();
+    const older = await completedSession();
+    await repository.updateSet({ setId: older.exercises[0]!.sets[0]!.id, weight: 120, reps: 2, rir: 0 });
+    await repository.updateSessionTimes({
+      sessionId: older.id,
+      startedAt: '2026-11-20T17:00:00.000Z',
+      completedAt: '2026-11-20T18:00:00.000Z'
+    });
+    const last = await completedSession();
+    const activeId = await repository.startWorkoutSession({ routineId });
+    const active = (await repository.getWorkoutSessionById(activeId))!;
+
+    const history = await repository.getExerciseHistoryForSession(active.id);
+
+    const squat = history[active.exercises[0]!.id]!;
+    expect(squat.lastCompletedAt).toBe(last.completedAt);
+    expect(squat.lastSets).toEqual([
+      { weight: 100, reps: 5, rir: 2 },
+      { weight: 110, reps: 3, rir: 1 }
+    ]);
+    expect(squat.best).toEqual({ weight: 120, reps: 2, rir: 0 });
+  });
+
+  it('ignores the current session and returns empty history for a first-time exercise', async () => {
+    const { repository, startSession } = await setup();
+    const sessionId = await startSession();
+    const session = (await repository.getWorkoutSessionById(sessionId))!;
+
+    const history = await repository.getExerciseHistoryForSession(sessionId);
+
+    expect(history[session.exercises[0]!.id]).toEqual({ lastCompletedAt: null, lastSets: [], best: null });
+  });
+});
+
+describe('gymRepository — set progress for the workout notification', () => {
+  it('counts saved sets as done out of all sets of the session', async () => {
+    const { repository, startSession } = await setup();
+    const sessionId = await startSession();
+    const set = (await repository.getWorkoutSessionById(sessionId))!.exercises[0]!.sets[0]!;
+
+    expect(await repository.getSessionSetProgress(sessionId)).toEqual({ done: 0, total: 3 });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await repository.updateSet({ setId: set.id, weight: 100, reps: 5, rir: 2 });
+
+    expect(await repository.getSessionSetProgress(sessionId)).toEqual({ done: 1, total: 3 });
+  });
+});

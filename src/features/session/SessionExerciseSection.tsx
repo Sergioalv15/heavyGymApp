@@ -7,6 +7,8 @@ import type { SessionExerciseRecord } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 import { Button, easing, PressableScale, Skeleton, Text, useReducedMotion } from '@/src/ui';
 
+import { GhostSetRow } from './GhostSetRow';
+import { visibleGhostSets, type GhostSet } from './ghostSets';
 import { isSetCompleted, type SetDraft } from './sessionLogic';
 import { SessionSetRow, SET_TABLE } from './SessionSetRow';
 
@@ -37,9 +39,17 @@ export type SessionExerciseSectionProps = {
   onFieldFocus: () => void;
   /** When set (editing a finished session), shows "Quitar ejercicio". */
   onRemove?: ((exerciseId: number) => void) | undefined;
+  /** Active session only: informative rows from the last session (or best mark); hidden once a real set fills them. */
+  ghosts?: readonly GhostSet[] | undefined;
+  /** Where the ghosts come from, e.g. "Última sesión · 28 nov". */
+  ghostLabel?: string | undefined;
+  /** Short tag per ghost row, e.g. "28 nov". */
+  ghostTag?: string | undefined;
+  /** The exercise has never been done before (shown when the table is empty). */
+  firstTime?: boolean | undefined;
 };
 
-/** Column titles of the set table (Serie | kg | Reps | RIR | ✓). No "Anterior": the data layer has no previous values. */
+/** Column titles of the set table (Serie | kg | Reps | RIR | ✓). Past values appear as ghost rows, not a column. */
 export const SetTableHeader = (): React.JSX.Element => (
   <View
     importantForAccessibility="no-hide-descendants"
@@ -77,13 +87,18 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
   onComplete,
   onDelete,
   onFieldFocus,
-  onRemove
+  onRemove,
+  ghosts,
+  ghostLabel,
+  ghostTag,
+  firstTime
 }: SessionExerciseSectionProps): React.JSX.Element {
   const { theme } = useTheme();
   const reducedMotion = useReducedMotion();
   const done = exercise.sets.filter(isSetCompleted).length;
   const total = exercise.sets.length;
   const motionProps = reducedMotion ? NO_MOTION : MOTION;
+  const shownGhosts = ghosts == null ? [] : visibleGhostSets(ghosts, total);
 
   return (
     // The section slides when a sibling above grows/shrinks (add/remove set, expand/collapse); it never fades on mount.
@@ -116,9 +131,16 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
 
       {collapsed ? null : (
         <Animated.View {...motionProps} style={{ gap: theme.space.xxs }}>
-          {total === 0 ? (
+          {shownGhosts.length > 0 && ghostLabel != null ? (
+            <Text variant="caption" tone="secondary" testID={`ghost-label-${exercise.id}`}>
+              {ghostLabel}
+            </Text>
+          ) : null}
+          {total === 0 && shownGhosts.length === 0 ? (
             <Text variant="callout" tone="secondary" style={{ paddingVertical: theme.space.sm }}>
-              Todavía no agregaste series para este ejercicio.
+              {firstTime === true
+                ? 'Primera vez con este ejercicio: aún no hay marcas.'
+                : 'Todavía no has añadido series a este ejercicio.'}
             </Text>
           ) : (
             <>
@@ -137,6 +159,11 @@ export const SessionExerciseSection = memo(function SessionExerciseSection({
                       onDelete={onDelete}
                       onFieldFocus={onFieldFocus}
                     />
+                  </Animated.View>
+                ))}
+                {shownGhosts.map((ghost) => (
+                  <Animated.View key={`ghost-${ghost.setIndex}`} {...motionProps}>
+                    <GhostSetRow ghost={ghost} tag={ghostTag ?? ''} />
                   </Animated.View>
                 ))}
               </LayoutAnimationConfig>

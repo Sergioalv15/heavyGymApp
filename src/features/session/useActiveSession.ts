@@ -19,6 +19,14 @@ export const notifyActiveSessionChanged = (): void => {
   for (const listener of changeListeners) listener();
 };
 
+/** For listeners outside a screen (no navigation focus), e.g. the workout notification. Returns the unsubscribe. */
+export const subscribeActiveSessionChanged = (listener: () => void): (() => void) => {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+};
+
 /**
  * The running workout session (or null), read through repository.getActiveSessionSummary (one query, no sets).
  * Refreshes when the hosting navigator gains focus, when `refreshKey` changes (e.g. the focused tab) and when the

@@ -13,9 +13,18 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { createGymRepository, type WorkoutSessionRecord, type WorkoutSetRecord } from '@/src/db/gymRepository';
 import {
+  createGymRepository,
+  type ExerciseHistoryRecord,
+  type WorkoutSessionRecord,
+  type WorkoutSetRecord
+} from '@/src/db/gymRepository';
+import {
+  buildGhostSets,
   collectDirtyDrafts,
+  formatGhostDate,
+  ghostSourceLabel,
+  notifyActiveSessionChanged,
   formatFinishSummary,
   isDraftDirty,
   isHeaderInView,
@@ -32,6 +41,7 @@ import {
   useElapsedSeconds,
   useKeyboardFocus,
   withSetValues,
+  type GhostSet,
   type SessionTimeFields,
   type SetDraft
 } from '@/src/features/session';
@@ -87,7 +97,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const reducedMotion = useReducedMotion();
-  const params = useLocalSearchParams<{ sessionId?: string; edit?: string }>();
+  const params = useLocalSearchParams<{ sessionId?: string; edit?: string; finish?: string }>();
 
   const sessionId = Number(params.sessionId);
   const isValidSessionId = Number.isInteger(sessionId) && sessionId > 0;
@@ -99,6 +109,8 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const [addingExerciseId, setAddingExerciseId] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** Past of each session exercise (active session only), for the informative ghost rows. */
+  const [history, setHistory] = useState<Record<number, ExerciseHistoryRecord> | null>(null);
   /** Open "Fecha y hora" sheet fields; null while closed. */
   const [timeFields, setTimeFields] = useState<SessionTimeFields | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
@@ -187,6 +199,42 @@ export default function SessionDetailScreen(): React.JSX.Element {
     void loadSession();
   }, [loadSession]);
 
+  // Ghost rows: read once per active session; the past does not change while training.
+  const sessionIsActive = session?.status === 'active';
+  useEffect(() => {
+    if (!sessionIsActive) {
+      return undefined;
+    }
+    let cancelled = false;
+    repository
+      .getExerciseHistoryForSession(sessionId)
+      .then((loaded) => {
+        if (!cancelled) setHistory(loaded);
+      })
+      .catch(() => {
+        // Ghosts are informative only: without them the session works as before.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repository, sessionId, sessionIsActive]);
+
+  /** Stable per exercise so the memoized sections only re-render when their own ghosts change. */
+  const ghostsByExercise = useMemo(() => {
+    const result = new Map<number, { ghosts: GhostSet[]; label: string; tag: string; firstTime: boolean }>();
+    if (history == null) return result;
+    for (const [id, past] of Object.entries(history)) {
+      const ghosts = buildGhostSets(past);
+      result.set(Number(id), {
+        ghosts,
+        label: ghostSourceLabel(past, ghosts),
+        tag: past.lastCompletedAt == null ? '' : formatGhostDate(past.lastCompletedAt),
+        firstTime: past.lastCompletedAt == null && past.best == null
+      });
+    }
+    return result;
+  }, [history]);
+
   const routineTitle = session?.routineNameSnapshot ?? 'Sesión';
 
   useLayoutEffect(() => {
@@ -239,6 +287,8 @@ export default function SessionDetailScreen(): React.JSX.Element {
       try {
         await serial(() => repository.updateSet({ setId, ...parsed.values }));
         if (pendingSetsRef.current.get(setId) === optimistic) pendingSetsRef.current.delete(setId);
+        // After the write: the notification re-reads "x de y series" from the database.
+        notifyActiveSessionChanged();
       } catch (error) {
         if (pendingSetsRef.current.get(setId) === optimistic) pendingSetsRef.current.delete(setId);
         draftsRef.current.set(setId, draft);
@@ -327,6 +377,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
       // Queued behind any in-flight set write.
       await serial(() => repository.finishWorkoutSession(current.id));
       triggerHaptic('success');
+      notifyActiveSessionChanged();
       const summary = summarizeSession(sessionRef.current ?? current);
       toast.show({ message: formatFinishSummary(summary), tone: 'success' });
       router.replace(`/(tabs)/history?openSessionId=${current.id}&openRequest=${Date.now()}`);
@@ -372,6 +423,7 @@ export default function SessionDetailScreen(): React.JSX.Element {
         active ? repository.discardActiveSession(current.id) : repository.deleteWorkoutSession(current.id)
       );
       triggerHaptic('warning');
+      notifyActiveSessionChanged();
       toast.show({ message: active ? 'Entrenamiento descartado.' : 'Entreno eliminado.' });
       router.replace(active ? '/(tabs)/train' : '/(tabs)/history');
     } catch (error) {
@@ -571,6 +623,23 @@ export default function SessionDetailScreen(): React.JSX.Element {
   const readOnly = session == null || finishing || deleting || (session.status !== 'active' && !editing);
 
   const summary = useMemo(() => (session == null ? null : summarizeSession(session)), [session]);
+
+  // The notification shows "x de y series": refresh it when the active session's progress changes.
+  const completedSets = summary?.completedSets;
+  const totalSets = summary?.totalSets;
+  useEffect(() => {
+    if (sessionIsActive) notifyActiveSessionChanged();
+  }, [completedSets, totalSets, sessionIsActive]);
+
+  // "Finalizar" in the notification opens heavy://train/session/<id>?finish=1: ask here, with the usual dialog.
+  useEffect(() => {
+    // session.id === sessionId: right after a link to another session, the old one is still loaded for a render.
+    if (params.finish !== '1' || status !== 'success' || !sessionIsActive || session?.id !== sessionId) {
+      return;
+    }
+    router.setParams({ finish: undefined });
+    void handleFinishSession();
+  }, [handleFinishSession, params.finish, router, session?.id, sessionId, sessionIsActive, status]);
   const showFinishBar = session != null && session.status === 'active' && !keyboardVisible;
   const showEditBar = editing && !keyboardVisible;
   const keyboardOffset = Platform.OS === 'ios' ? headerHeight : 0;
@@ -657,6 +726,10 @@ export default function SessionDetailScreen(): React.JSX.Element {
                 onDelete={onDelete}
                 onFieldFocus={ensureFocusedVisible}
                 onRemove={editing ? onRemoveExercise : undefined}
+                ghosts={sessionIsActive ? ghostsByExercise.get(exercise.id)?.ghosts : undefined}
+                ghostLabel={ghostsByExercise.get(exercise.id)?.label}
+                ghostTag={ghostsByExercise.get(exercise.id)?.tag}
+                firstTime={sessionIsActive ? ghostsByExercise.get(exercise.id)?.firstTime : undefined}
               />
             ))
           )}

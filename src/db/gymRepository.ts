@@ -242,6 +242,13 @@ export type AddSetToSessionExerciseInput = {
   rir?: number | null;
 };
 
+/** Past of one session exercise, used for the informative ghost sets (see src/features/session/ghostSets.ts). */
+export type ExerciseHistoryRecord = {
+  lastCompletedAt: string | null;
+  lastSets: { weight: number | null; reps: number | null; rir: number | null }[];
+  best: { weight: number | null; reps: number | null; rir: number | null } | null;
+};
+
 export type UpdateSessionTimesInput = {
   sessionId: number;
   startedAt: string;
@@ -1191,6 +1198,78 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     });
   };
 
+  /**
+   * For each exercise of the session: the last completed session (any routine, never this one) that included it,
+   * with its sets in order, and the heaviest set ever logged for it. Keyed by session exercise id.
+   */
+  const getExerciseHistoryForSession = async (sessionId: number): Promise<Record<number, ExerciseHistoryRecord>> => {
+    const exercises = await db.getAllAsync<{ id: number; exercise_id: number | null }>(
+      'SELECT id, exercise_id FROM session_exercises WHERE session_id = ? ORDER BY position ASC;',
+      sessionId
+    );
+
+    const result: Record<number, ExerciseHistoryRecord> = {};
+    for (const exercise of exercises) {
+      if (exercise.exercise_id == null) {
+        result[exercise.id] = { lastCompletedAt: null, lastSets: [], best: null };
+        continue;
+      }
+
+      const last = await db.getFirstAsync<{ session_exercise_id: number; completed_at: string }>(
+        `SELECT se.id AS session_exercise_id, ws.completed_at
+         FROM session_exercises se
+         INNER JOIN workout_sessions ws ON ws.id = se.session_id
+         WHERE se.exercise_id = ? AND ws.status = 'completed' AND ws.completed_at IS NOT NULL AND ws.id <> ?
+         ORDER BY ws.completed_at DESC, ws.id DESC
+         LIMIT 1;`,
+        exercise.exercise_id,
+        sessionId
+      );
+
+      const lastSets =
+        last == null
+          ? []
+          : await db.getAllAsync<{ weight: number | null; reps: number | null; rir: number | null }>(
+              'SELECT weight, reps, rir FROM sets WHERE session_exercise_id = ? ORDER BY set_index ASC;',
+              last.session_exercise_id
+            );
+
+      // Same ranking as listTopBestMarks.
+      const best = await db.getFirstAsync<{ weight: number | null; reps: number | null; rir: number | null }>(
+        `SELECT s.weight, s.reps, s.rir
+         FROM sets s
+         INNER JOIN session_exercises se ON se.id = s.session_exercise_id
+         INNER JOIN workout_sessions ws ON ws.id = se.session_id
+         WHERE se.exercise_id = ? AND ws.status = 'completed' AND ws.id <> ? AND s.weight IS NOT NULL
+         ORDER BY s.weight DESC, COALESCE(s.reps, -1) DESC, COALESCE(s.rir, -1) DESC, s.id DESC
+         LIMIT 1;`,
+        exercise.exercise_id,
+        sessionId
+      );
+
+      result[exercise.id] = {
+        lastCompletedAt: last?.completed_at ?? null,
+        lastSets: lastSets.map((set) => ({ weight: set.weight, reps: set.reps, rir: set.rir })),
+        best: best == null ? null : { weight: best.weight, reps: best.reps, rir: best.rir }
+      };
+    }
+    return result;
+  };
+
+  /** Saved (✓) sets out of all sets of a session; same rule as isSetCompleted in sessionLogic. */
+  const getSessionSetProgress = async (sessionId: number): Promise<{ done: number; total: number }> => {
+    const row = await db.getFirstAsync<{ done: number | null; total: number }>(
+      `SELECT
+         SUM(CASE WHEN s.completed_at IS NOT NULL OR s.updated_at <> s.created_at THEN 1 ELSE 0 END) AS done,
+         COUNT(s.id) AS total
+       FROM sets s
+       INNER JOIN session_exercises se ON se.id = s.session_exercise_id
+       WHERE se.session_id = ?;`,
+      sessionId
+    );
+    return { done: row?.done ?? 0, total: row?.total ?? 0 };
+  };
+
   /** Discard only: refuses a finished session, so a stale screen can never wipe a workout from the history. */
   const discardActiveSession = async (sessionId: number): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
@@ -1212,6 +1291,8 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     addSetToSessionExercise,
     deleteWorkoutSession,
     discardActiveSession,
+    getExerciseHistoryForSession,
+    getSessionSetProgress,
     removeSessionExercise,
     updateSessionTimes,
     createExercise,
