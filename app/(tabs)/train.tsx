@@ -302,7 +302,7 @@ export default function TrainTabScreen(): React.JSX.Element {
     setDiscarding(true);
     try {
       setActionError(null);
-      await repository.deleteWorkoutSession(activeSession.id);
+      await repository.discardActiveSession(activeSession.id);
       triggerHaptic('warning');
       toast.show({ message: 'Entrenamiento descartado.' });
       notifyActiveSessionChanged();

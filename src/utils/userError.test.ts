@@ -72,7 +72,7 @@ describe('toUserMessage', () => {
 
   describe('errores de negocio ya en español', () => {
     const businessMessages = [
-      'Ya existe una sesión activa. Finalízala antes de iniciar otra.',
+      'Ya existe una sesión activa. Finalízala o descártala antes de iniciar otra.',
       'No se puede modificar una sesión ya finalizada.',
       'La sesión ya fue finalizada.',
       'No encontramos la sesión que querés finalizar.',
@@ -89,6 +89,7 @@ describe('toUserMessage', () => {
       'El RIR debe ser un número válido.',
       'No encontramos el ejercicio dentro de la sesión.',
       'No encontramos el entreno.',
+      'Solo se puede descartar un entreno en curso.',
       'La fecha u hora no es válida.',
       'La hora de fin debe ser posterior a la de inicio.',
       'Solo se pueden cambiar las horas de un entreno finalizado.'

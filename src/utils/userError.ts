@@ -78,6 +78,7 @@ export const toUserMessage = (error: unknown, fallbackMessage: string): string =
       'Las repeticiones deben ser un número',
       'El RIR debe ser un número',
       'No encontramos el entreno',
+      'Solo se puede descartar un entreno en curso',
       'La fecha u hora no es válida',
       'La hora de fin debe ser posterior',
       'Solo se pueden cambiar las horas'

@@ -815,7 +815,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
          routine_name_snapshot,
          started_at,
          completed_at,
-         CAST(ROUND((julianday(completed_at) - julianday(started_at)) * 24 * 60) AS INTEGER) AS duration_minutes
+         (CAST(strftime('%s', completed_at) AS INTEGER) - CAST(strftime('%s', started_at) AS INTEGER)) / 60 AS duration_minutes
        FROM workout_sessions
        WHERE status = 'completed' AND completed_at IS NOT NULL
        ORDER BY completed_at DESC;`
@@ -877,7 +877,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
         "SELECT id FROM workout_sessions WHERE status = 'active' LIMIT 1;"
       );
       if (activeSession != null) {
-        throw new Error('Ya existe una sesión activa. Finalízala antes de iniciar otra.');
+        throw new Error('Ya existe una sesión activa. Finalízala o descártala antes de iniciar otra.');
       }
 
       const routine = await db.getFirstAsync<RoutineRow>(
@@ -1191,9 +1191,27 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     });
   };
 
+  /** Discard only: refuses a finished session, so a stale screen can never wipe a workout from the history. */
+  const discardActiveSession = async (sessionId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<SessionStatusRow>(
+        'SELECT id AS session_id, status FROM workout_sessions WHERE id = ? LIMIT 1;',
+        sessionId
+      );
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      if (current.status !== 'active') {
+        throw new Error('Solo se puede descartar un entreno en curso.');
+      }
+      await db.runAsync('DELETE FROM workout_sessions WHERE id = ?;', sessionId);
+    });
+  };
+
   return {
     addSetToSessionExercise,
     deleteWorkoutSession,
+    discardActiveSession,
     removeSessionExercise,
     updateSessionTimes,
     createExercise,

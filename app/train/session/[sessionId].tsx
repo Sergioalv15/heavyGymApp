@@ -358,7 +358,9 @@ export default function SessionDetailScreen(): React.JSX.Element {
 
     setDeleting(true);
     try {
-      await serial(() => repository.deleteWorkoutSession(current.id));
+      await serial(() =>
+        active ? repository.discardActiveSession(current.id) : repository.deleteWorkoutSession(current.id)
+      );
       triggerHaptic('warning');
       toast.show({ message: active ? 'Entrenamiento descartado.' : 'Entreno eliminado.' });
       router.replace(active ? '/(tabs)/train' : '/(tabs)/history');
@@ -658,7 +660,9 @@ export default function SessionDetailScreen(): React.JSX.Element {
             disabled={deleting}
             testID="finish-editing"
             onPress={() => {
-              router.replace(`/(tabs)/history?openSessionId=${session.id}&openRequest=${Date.now()}`);
+              // Back to the history (its focus reload picks up changed dates); a deep link would open the old day.
+              if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)/history');
             }}
             style={styles.fill}
           />

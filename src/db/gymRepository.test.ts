@@ -115,6 +115,19 @@ describe('gymRepository — editing completed sessions', () => {
     expect(summary).toMatchObject({ id: session.id, startedAt, completedAt, durationMinutes: 75 });
   });
 
+  it('S4: list duration counts whole minutes like the day sheet (59m59s -> 59)', async () => {
+    const { repository, completedSession } = await setup();
+    const session = await completedSession();
+
+    await repository.updateSessionTimes({
+      sessionId: session.id,
+      startedAt: '2026-11-30T17:00:00.000Z',
+      completedAt: '2026-11-30T17:59:59.000Z'
+    });
+
+    expect((await repository.listCompletedSessions())[0]!.durationMinutes).toBe(59);
+  });
+
   it('S4: rejects an end that is not after the start and keeps the stored times', async () => {
     const { repository, completedSession } = await setup();
     const session = await completedSession();
@@ -180,12 +193,60 @@ describe('gymRepository — deleting and discarding sessions', () => {
     await expect(repository.startWorkoutSession({ routineId })).resolves.toEqual(expect.any(Number));
   });
 
+  it('S5/S3: rejected deletes leave every table unchanged', async () => {
+    const { repository, count, completedSession } = await setup();
+    await completedSession();
+    const snapshot = () =>
+      ['sets', 'session_exercises', 'workout_sessions', 'exercises', 'routine_exercises']
+        .map((table) => count(`SELECT COUNT(*) FROM ${table};`))
+        .join();
+    const before = snapshot();
+
+    await expect(repository.deleteWorkoutSession(0)).rejects.toThrow('No encontramos el entreno.');
+    await expect(repository.removeSessionExercise(999)).rejects.toThrow(
+      'No encontramos el ejercicio dentro de la sesión.'
+    );
+    await expect(repository.deleteSet(999)).rejects.toThrow('No encontramos la serie solicitada.');
+    expect(snapshot()).toBe(before);
+  });
+
+  it('S5: deleting one session keeps the exercise library, the routine and the other sessions', async () => {
+    const { repository, count, completedSession } = await setup();
+    const kept = await completedSession();
+    const deleted = await completedSession();
+
+    await repository.deleteWorkoutSession(deleted.id);
+
+    expect(count('SELECT COUNT(*) FROM exercises;')).toBe(2);
+    expect(count('SELECT COUNT(*) FROM routine_exercises;')).toBe(2);
+    expect((await repository.getWorkoutSessionById(kept.id))!.exercises.flatMap((e) => e.sets)).toHaveLength(3);
+  });
+
+  it('S7: discardActiveSession refuses a finished session and keeps it in history', async () => {
+    const { repository, completedSession } = await setup();
+    const session = await completedSession();
+
+    await expect(repository.discardActiveSession(session.id)).rejects.toThrow(
+      'Solo se puede descartar un entreno en curso.'
+    );
+    expect((await repository.listCompletedSessions()).map((item) => item.id)).toEqual([session.id]);
+  });
+
+  it('S7: discardActiveSession deletes the active session', async () => {
+    const { repository, startSession } = await setup();
+    const sessionId = await startSession();
+
+    await repository.discardActiveSession(sessionId);
+
+    expect(await repository.getWorkoutSessionById(sessionId)).toBeNull();
+  });
+
   it('S6: still blocks starting a routine while a session is active', async () => {
     const { repository, routineId, startSession } = await setup();
     await startSession();
 
     await expect(repository.startWorkoutSession({ routineId })).rejects.toThrow(
-      'Ya existe una sesión activa. Finalízala antes de iniciar otra.'
+      'Ya existe una sesión activa. Finalízala o descártala antes de iniciar otra.'
     );
   });
 
