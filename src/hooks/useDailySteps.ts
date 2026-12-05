@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+
 import { getDailySteps } from '@/src/utils/dailySteps';
 
 export function useDailySteps() {
@@ -20,9 +22,12 @@ export function useDailySteps() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Re-read on every focus: the permission is usually granted in Ajustes and the user comes back here.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   return { steps, isLoading, isAvailable, reload: load };
 }

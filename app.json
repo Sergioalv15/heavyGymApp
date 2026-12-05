@@ -24,6 +24,7 @@
     },
     "android": {
       "package": "com.heavy.app",
+      "permissions": ["android.permission.health.READ_STEPS"],
       "versionCode": 1,
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": true,

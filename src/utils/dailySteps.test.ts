@@ -1,6 +1,6 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
-import { getDailySteps, getStepsPermissionStatus, requestStepsPermission } from './dailySteps';
+import { getDailySteps, getStepsPermissionStatus, openStepsSettings, requestStepsPermission } from './dailySteps';
 
 jest.mock('react-native-health-connect', () => ({
   SdkAvailabilityStatus: { SDK_AVAILABLE: 3, SDK_UNAVAILABLE: 1 },
@@ -8,7 +8,8 @@ jest.mock('react-native-health-connect', () => ({
   initialize: jest.fn(),
   getGrantedPermissions: jest.fn(),
   requestPermission: jest.fn(),
-  readRecords: jest.fn()
+  readRecords: jest.fn(),
+  openHealthConnectSettings: jest.fn()
 }));
 
 jest.mock('expo-sensors', () => ({
@@ -28,7 +29,7 @@ const rn = {
   }
 };
 type HealthConnectMock = Record<
-  'getSdkStatus' | 'initialize' | 'getGrantedPermissions' | 'requestPermission' | 'readRecords',
+  'getSdkStatus' | 'initialize' | 'getGrantedPermissions' | 'requestPermission' | 'readRecords' | 'openHealthConnectSettings',
   jest.Mock
 >;
 type PedometerMock = Record<
@@ -82,6 +83,16 @@ describe('dailySteps en Android (Health Connect)', () => {
     expect(hc.requestPermission).toHaveBeenCalledWith([STEPS_READ]);
   });
 
+  it('requestStepsPermission devuelve false (sin lanzar) si el diálogo nativo falla', async () => {
+    hc.requestPermission.mockRejectedValue(new Error('lateinit property requestPermission has not been initialized'));
+    await expect(requestStepsPermission()).resolves.toBe(false);
+  });
+
+  it('openStepsSettings abre los permisos de Health Connect', async () => {
+    await openStepsSettings();
+    expect(hc.openHealthConnectSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('getStepsPermissionStatus refleja permisos concedidos sin pedirlos', async () => {
     hc.getGrantedPermissions.mockResolvedValue([STEPS_READ]);
     await expect(getStepsPermissionStatus()).resolves.toEqual({
@@ -120,6 +131,12 @@ describe('dailySteps en iOS (Pedometer)', () => {
       isLoading: false
     });
     expect(Pedometer.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('openStepsSettings abre los ajustes de la app en iOS', async () => {
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+    await openStepsSettings();
+    expect(openSettings).toHaveBeenCalledTimes(1);
   });
 
   it('requestStepsPermission solicita el permiso y devuelve si fue concedido', async () => {
