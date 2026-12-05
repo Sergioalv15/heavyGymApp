@@ -12,8 +12,7 @@
  * traces ni mensajes técnicos crudos al usuario.
  */
 
-const includesAny = (value: string, tokens: string[]): boolean =>
-  tokens.some((token) => value.includes(token));
+const includesAny = (value: string, tokens: string[]): boolean => tokens.some((token) => value.includes(token));
 
 export const toUserMessage = (error: unknown, fallbackMessage: string): string => {
   if (!(error instanceof Error)) {

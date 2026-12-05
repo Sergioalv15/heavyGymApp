@@ -6,14 +6,14 @@ Los datos nunca salen del dispositivo. Sin cuenta, sin nube, sin humo.
 
 ## Stack
 
-| Capa | Tecnología |
-|------|-----------|
-| Framework | Expo SDK 56 + React Native |
-| Navegación | expo-router (file-based) |
-| Persistencia | expo-sqlite (local-first) |
-| Lenguaje | TypeScript estricto |
-| UI | Tokens semánticos + diseño minimalista |
-| Salud | expo-sensors (iOS) + react-native-health-connect (Android) |
+| Capa         | Tecnología                                                 |
+| ------------ | ---------------------------------------------------------- |
+| Framework    | Expo SDK 56 + React Native                                 |
+| Navegación   | expo-router (file-based)                                   |
+| Persistencia | expo-sqlite (local-first)                                  |
+| Lenguaje     | TypeScript estricto                                        |
+| UI           | Tokens semánticos + diseño minimalista                     |
+| Salud        | expo-sensors (iOS) + react-native-health-connect (Android) |
 
 ## Funcionalidades
 

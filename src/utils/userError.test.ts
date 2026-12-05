@@ -102,7 +102,9 @@ describe('toUserMessage', () => {
 
   describe('errores desconocidos', () => {
     it('devuelve el fallback ante mensajes técnicos no mapeados', () => {
-      expect(toUserMessage(new Error('SyntaxError: Unexpected token < in JSON at position 0'), fallback)).toBe(fallback);
+      expect(toUserMessage(new Error('SyntaxError: Unexpected token < in JSON at position 0'), fallback)).toBe(
+        fallback
+      );
       expect(toUserMessage(new Error('TypeError: undefined is not a function'), fallback)).toBe(fallback);
       expect(toUserMessage(new Error('ReferenceError: variable is not defined'), fallback)).toBe(fallback);
     });
