@@ -470,17 +470,29 @@ export default function SessionDetailScreen(): React.JSX.Element {
         await serial(() => repository.updateSet({ setId: update.setId, ...update.values }));
         draftsRef.current.delete(update.setId);
       }
-      // Also waits for any ✓ still in flight.
+      // Also waits for any ✓ still in flight; one that failed puts its draft back, so check again.
       await serial(async () => undefined);
-      return true;
+      const afterQueue = sessionRef.current;
+      if (afterQueue == null) return true;
+      const recheck = collectDirtyDrafts(afterQueue, draftsRef.current);
+      return recheck.ok && recheck.updates.length === 0;
     } catch (error) {
       showError(toUserMessage(error, 'No pudimos guardar los cambios de la sesión.'));
+      void refreshSilently();
       return false;
     }
-  }, [repository, serial, showError]);
+  }, [refreshSilently, repository, serial, showError]);
 
+  const savingEditsRef = useRef(false);
   const handleFinishEditing = useCallback(async (): Promise<void> => {
-    if (!(await saveDirtyDrafts())) {
+    // A second tap while saving would run a second back() and leave the history too.
+    if (savingEditsRef.current || leavingRef.current) {
+      return;
+    }
+    savingEditsRef.current = true;
+    const saved = await saveDirtyDrafts();
+    savingEditsRef.current = false;
+    if (!saved) {
       return;
     }
     leavingRef.current = true;

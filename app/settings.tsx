@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Platform, View } from 'react-native';
 
 import type { AppThemeMode } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
@@ -53,6 +53,14 @@ export default function SettingsScreen(): React.JSX.Element {
       void loadStatus();
     }, [loadStatus])
   );
+
+  // Coming back from Health Connect / Ajustes does not refocus the screen, only reactivates the app.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void loadStatus();
+    });
+    return () => subscription.remove();
+  }, [loadStatus]);
 
   const handleRequest = useCallback(async () => {
     setIsRequesting(true);
