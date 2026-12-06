@@ -50,7 +50,7 @@ Los informes no incluyen tu nombre, email, ubicación, entrenamientos ni datos d
 
 - `health.READ_STEPS`: leer los pasos diarios desde Health Connect (opcional).
 - `POST_NOTIFICATIONS`: mostrar la notificación del entrenamiento activo (opcional).
-- `INTERNET`: enviar los informes de errores y abrir enlaces.
+- `INTERNET` y `ACCESS_NETWORK_STATE`: enviar los informes de errores cuando hay conexión y abrir enlaces.
 - `VIBRATE`: respuesta háptica.
 
 ## Eliminar tus datos

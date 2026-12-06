@@ -25,14 +25,20 @@
     "android": {
       "package": "com.heavy.app",
       "permissions": ["android.permission.health.READ_STEPS"],
-      "versionCode": 1,
+      "versionCode": 14,
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": true,
       "minSdkVersion": 26,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0B0B0C"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -43,9 +49,9 @@
       "url": "https://u.expo.dev/3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"
     },
     "extra": {
-      "supportEmail": "soporte@heavy.app",
-      "privacyUrl": "https://heavy.app/privacy",
-      "termsUrl": "https://heavy.app/terms",
+      "supportEmail": "sergioalv961@gmail.com",
+      "privacyUrl": "https://sergioalv15.github.io/heavyGymApp/privacy.html",
+      "termsUrl": "https://sergioalv15.github.io/heavyGymApp/terms.html",
       "router": {},
       "eas": {
         "projectId": "3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"
