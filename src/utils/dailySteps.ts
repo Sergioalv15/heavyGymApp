@@ -1,5 +1,21 @@
 import { Platform } from 'react-native';
 
+type HealthPermission = { recordType?: string; accessType?: string };
+
+const STEPS_READ_PERMISSION = { accessType: 'read', recordType: 'Steps' } as const;
+
+const includesStepsRead = (permissions: unknown): boolean =>
+  Array.isArray(permissions) &&
+  permissions.some(
+    (permission: HealthPermission) => permission?.recordType === 'Steps' && permission?.accessType === 'read'
+  );
+
+const startOfToday = (now: Date): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+/**
+ * Reads today's steps. Never prompts for permission: when the permission is not granted (or the
+ * platform/provider is unavailable) it returns null. Use requestStepsPermission to prompt.
+ */
 export async function getDailySteps(): Promise<number | null> {
   try {
     if (Platform.OS === 'ios') {
@@ -7,9 +23,11 @@ export async function getDailySteps(): Promise<number | null> {
       const available = await Pedometer.isAvailableAsync();
       if (!available) return null;
 
+      const permission = await Pedometer.getPermissionsAsync();
+      if (permission?.granted !== true) return null;
+
       const now = new Date();
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const result = await Pedometer.getStepCountAsync(start, now);
+      const result = await Pedometer.getStepCountAsync(startOfToday(now), now);
       return result?.steps ?? null;
     }
 
@@ -20,17 +38,14 @@ export async function getDailySteps(): Promise<number | null> {
 
       await hc.initialize();
 
-      const granted = await hc.requestPermission([
-        { accessType: 'read', recordType: 'Steps' },
-      ]);
-      if (!granted?.length) return null;
+      const granted = await hc.getGrantedPermissions();
+      if (!includesStepsRead(granted)) return null;
 
       const now = new Date();
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const result = await hc.readRecords('Steps', {
         timeRangeFilter: {
           operator: 'between',
-          startTime: start.toISOString(),
+          startTime: startOfToday(now).toISOString(),
           endTime: now.toISOString(),
         },
       });
@@ -56,7 +71,11 @@ export async function getStepsPermissionStatus(): Promise<StepsPermissionStatus>
     if (Platform.OS === 'ios') {
       const { Pedometer } = require('expo-sensors');
       const available = await Pedometer.isAvailableAsync();
-      return { isAvailable: available, isGranted: available, isLoading: false };
+      if (!available) {
+        return { isAvailable: false, isGranted: false, isLoading: false };
+      }
+      const permission = await Pedometer.getPermissionsAsync();
+      return { isAvailable: true, isGranted: permission?.granted === true, isLoading: false };
     }
 
     if (Platform.OS === 'android') {
@@ -68,11 +87,8 @@ export async function getStepsPermissionStatus(): Promise<StepsPermissionStatus>
 
       await hc.initialize();
       const granted = await hc.getGrantedPermissions();
-      const stepsGranted = granted?.some(
-        (p: any) => p.recordType === 'Steps' && p.accessType === 'read'
-      );
 
-      return { isAvailable: true, isGranted: !!stepsGranted, isLoading: false };
+      return { isAvailable: true, isGranted: includesStepsRead(granted), isLoading: false };
     }
 
     return { isAvailable: false, isGranted: false, isLoading: false };
@@ -85,7 +101,10 @@ export async function requestStepsPermission(): Promise<boolean> {
   try {
     if (Platform.OS === 'ios') {
       const { Pedometer } = require('expo-sensors');
-      return await Pedometer.isAvailableAsync();
+      const available = await Pedometer.isAvailableAsync();
+      if (!available) return false;
+      const permission = await Pedometer.requestPermissionsAsync();
+      return permission?.granted === true;
     }
 
     if (Platform.OS === 'android') {
@@ -94,11 +113,9 @@ export async function requestStepsPermission(): Promise<boolean> {
       if (status !== hc.SdkAvailabilityStatus.SDK_AVAILABLE) return false;
 
       await hc.initialize();
-      const granted = await hc.requestPermission([
-        { accessType: 'read', recordType: 'Steps' },
-      ]);
+      const granted = await hc.requestPermission([STEPS_READ_PERMISSION]);
 
-      return granted?.length > 0;
+      return includesStepsRead(granted);
     }
 
     return false;

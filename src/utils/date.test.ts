@@ -1,9 +1,11 @@
 import {
   addMonths,
   dateKeyToDate,
+  elapsedSecondsSince,
   formatDateLabel,
   formatDateTime,
   formatDurationMinutes,
+  formatElapsed,
   formatMonthTitle,
   formatTime,
   monthKeyFromDate,
@@ -141,6 +143,41 @@ describe('date utils', () => {
 
     it('trunca decimales con Math.floor', () => {
       expect(formatDurationMinutes(45.9)).toBe('45 min');
+    });
+  });
+
+  describe('formatElapsed', () => {
+    it('formatea menos de una hora como mm:ss con padding', () => {
+      expect(formatElapsed(0)).toBe('00:00');
+      expect(formatElapsed(5)).toBe('00:05');
+      expect(formatElapsed(65)).toBe('01:05');
+      expect(formatElapsed(3599)).toBe('59:59');
+    });
+
+    it('agrega horas a partir de 60 minutos como h:mm:ss', () => {
+      expect(formatElapsed(3600)).toBe('1:00:00');
+      expect(formatElapsed(3725)).toBe('1:02:05');
+      expect(formatElapsed(36000)).toBe('10:00:00');
+    });
+
+    it('trunca decimales y trata negativos o no finitos como 00:00', () => {
+      expect(formatElapsed(59.9)).toBe('00:59');
+      expect(formatElapsed(-10)).toBe('00:00');
+      expect(formatElapsed(Number.NaN)).toBe('00:00');
+      expect(formatElapsed(Number.POSITIVE_INFINITY)).toBe('00:00');
+    });
+  });
+
+  describe('elapsedSecondsSince', () => {
+    it('devuelve los segundos enteros transcurridos desde el ISO', () => {
+      const start = new Date(2024, 0, 1, 10, 0, 0);
+      expect(elapsedSecondsSince(start.toISOString(), start.getTime() + 90_500)).toBe(90);
+    });
+
+    it('devuelve 0 si el inicio es futuro o el ISO es inválido', () => {
+      const start = new Date(2024, 0, 1, 10, 0, 0);
+      expect(elapsedSecondsSince(start.toISOString(), start.getTime() - 5_000)).toBe(0);
+      expect(elapsedSecondsSince('not-a-date', Date.now())).toBe(0);
     });
   });
 });

@@ -1,38 +1,31 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useColorScheme } from 'react-native';
+import type { TextStyle } from 'react-native';
 
 import { createGymRepository, type AppThemeMode } from './db/gymRepository';
+import {
+  elevation,
+  motion,
+  palettes,
+  radius as radiusTokens,
+  size,
+  space,
+  typeScale,
+  type SemanticColors,
+  type TextVariant
+} from './ui/tokens';
 
-type ThemeColors = {
-  background: string;
-  surface: string;
-  surfaceMuted: string;
-  text: string;
-  textMuted: string;
-  primary: string;
-  onPrimary: string;
-  border: string;
-  backdrop: string;
-  success: string;
-  danger: string;
-};
-
-type ThemeTokens = {
+export type ThemeTokens = {
   mode: AppThemeMode;
-  colors: ThemeColors;
-  spacing: {
-    xs: number;
-    sm: number;
-    md: number;
-    lg: number;
-    xl: number;
-  };
-  radius: {
-    sm: number;
-    md: number;
-    lg: number;
-  };
+  /** Semantic colours (see src/ui/tokens.ts). */
+  colors: SemanticColors;
+  /** Type scale variants. */
+  text: Record<TextVariant, TextStyle>;
+  space: typeof space;
+  radius: typeof radiusTokens;
+  size: typeof size;
+  motion: typeof motion;
+  elevation: typeof elevation;
 };
 
 type ThemeContextValue = {
@@ -43,50 +36,27 @@ type ThemeContextValue = {
   toggleMode: () => Promise<void>;
 };
 
-const lightColors: ThemeColors = {
-  background: '#F6F7FB',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EEF1F8',
-  text: '#141A2B',
-  textMuted: '#53607A',
-  primary: '#3659F3',
-  onPrimary: '#FFFFFF',
-  border: '#DDE2EF',
-  backdrop: 'rgba(8, 12, 20, 0.35)',
-  success: '#127A43',
-  danger: '#B42318'
-};
-
-const darkColors: ThemeColors = {
-  background: '#0D111A',
-  surface: '#161D2B',
-  surfaceMuted: '#1E2738',
-  text: '#F2F5FF',
-  textMuted: '#AAB6D2',
-  primary: '#7D96FF',
-  onPrimary: '#0D111A',
-  border: '#2A3650',
-  backdrop: 'rgba(0, 0, 0, 0.55)',
-  success: '#3ECF8E',
-  danger: '#F97066'
-};
-
-const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
-const radius = { sm: 8, md: 12, lg: 16 };
+/** Mode used when nothing is persisted (or the read fails). */
+export const DEFAULT_THEME_MODE: AppThemeMode = 'dark';
 
 const buildTheme = (mode: AppThemeMode): ThemeTokens => ({
   mode,
-  colors: mode === 'dark' ? darkColors : lightColors,
-  spacing,
-  radius
+  colors: palettes[mode],
+  text: typeScale,
+  space,
+  radius: radiusTokens,
+  size,
+  motion,
+  elevation
 });
+
+const themes: Record<AppThemeMode, ThemeTokens> = { dark: buildTheme('dark'), light: buildTheme('light') };
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Element => {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
-  const systemColorScheme = useColorScheme();
 
   const [persistedMode, setPersistedMode] = useState<AppThemeMode | null | undefined>(undefined);
   const [isReady, setIsReady] = useState(false);
@@ -116,14 +86,20 @@ export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Elemen
     };
   }, [repository]);
 
-  const mode = persistedMode ?? (systemColorScheme === 'dark' ? 'dark' : 'light');
+  const mode = persistedMode ?? DEFAULT_THEME_MODE;
 
   const setMode = useCallback(
     async (nextMode: AppThemeMode): Promise<void> => {
+      const previousMode = persistedMode;
       setPersistedMode(nextMode);
-      await repository.setAppThemeMode(nextMode);
+      try {
+        await repository.setAppThemeMode(nextMode);
+      } catch {
+        // Persistence failed: revert so the UI matches what is stored, without an unhandled rejection.
+        setPersistedMode(previousMode);
+      }
     },
-    [repository]
+    [persistedMode, repository]
   );
 
   const toggleMode = useCallback(async (): Promise<void> => {
@@ -133,7 +109,7 @@ export const ThemeProvider = ({ children }: PropsWithChildren): React.JSX.Elemen
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      theme: buildTheme(mode),
+      theme: themes[mode],
       mode,
       isReady,
       setMode,
@@ -152,5 +128,3 @@ export const useTheme = (): ThemeContextValue => {
   }
   return context;
 };
-
-export const colors = lightColors;

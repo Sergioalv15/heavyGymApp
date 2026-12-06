@@ -1,114 +1,53 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { useCallback, useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { useTheme } from '@/src/theme';
+import { PressableScale, triggerHaptic } from '@/src/ui';
 
-const THEME = {
-  light: {
-    icon: 'sunny' as const,
-    color: '#F59E0B',
-    bg: 'rgba(245, 158, 11, 0.12)',
-    border: 'rgba(245, 158, 11, 0.25)',
-  },
-  dark: {
-    icon: 'moon' as const,
-    color: '#818CF8',
-    bg: 'rgba(129, 140, 248, 0.15)',
-    border: 'rgba(129, 140, 248, 0.3)',
-  },
-} as const;
-
-const SIZE = 44;
-const BORDER_WIDTH = 1.5;
-
+/** 44pt switch that toggles light/dark mode and persists it. */
 export const ThemeToggle = (): React.JSX.Element => {
-  const { mode, toggleMode } = useTheme();
+  const { mode, theme, toggleMode } = useTheme();
   const [isToggling, setIsToggling] = useState(false);
-
-  const spin = useMemo(() => new Animated.Value(0), []);
-  const scale = useMemo(() => new Animated.Value(1), []);
-
-  const tokens = THEME[mode];
-
-  const containerStyle = useMemo(
-    () => ({
-      backgroundColor: tokens.bg,
-      borderColor: tokens.border,
-    }),
-    [tokens.bg, tokens.border]
-  );
-
-  const spinInterpolation = spin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const triggerAnimation = useCallback(() => {
-    Animated.parallel([
-      Animated.spring(spin, {
-        toValue: 1,
-        useNativeDriver: true,
-        damping: 10,
-        stiffness: 120,
-      }),
-      Animated.sequence([
-        Animated.spring(scale, {
-          toValue: 0.85,
-          useNativeDriver: true,
-          damping: 8,
-          stiffness: 200,
-        }),
-        Animated.spring(scale, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 10,
-          stiffness: 150,
-        }),
-      ]),
-    ]).start(() => {
-      spin.setValue(0);
-    });
-  }, [spin, scale]);
 
   const handlePress = useCallback(async () => {
     if (isToggling) return;
 
     setIsToggling(true);
-    triggerAnimation();
 
     try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      triggerHaptic('selection');
       await toggleMode();
     } finally {
       setIsToggling(false);
     }
-  }, [isToggling, triggerAnimation, toggleMode]);
+  }, [isToggling, toggleMode]);
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="switch"
       accessibilityLabel="Cambiar entre tema claro y oscuro"
-      accessibilityState={{ checked: mode === 'dark' }}
+      accessibilityState={{ checked: mode === 'dark', disabled: isToggling }}
       disabled={isToggling}
       onPress={handlePress}
-      style={[styles.touchable, containerStyle]}
+      style={[
+        styles.touchable,
+        {
+          width: theme.size.hit,
+          height: theme.size.hit,
+          borderRadius: theme.radius.control,
+          backgroundColor: theme.colors.fill
+        }
+      ]}
     >
-      <Animated.View style={{ transform: [{ rotate: spinInterpolation }, { scale }] }}>
-        <Ionicons name={tokens.icon} size={22} color={tokens.color} />
-      </Animated.View>
-    </Pressable>
+      <Ionicons name={mode === 'dark' ? 'moon' : 'sunny'} size={theme.size.icon.sm} color={theme.colors.text} />
+    </PressableScale>
   );
 };
 
 const styles = StyleSheet.create({
   touchable: {
-    width: SIZE,
-    height: SIZE,
-    borderRadius: SIZE / 2,
-    borderWidth: BORDER_WIDTH,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
+    justifyContent: 'center'
+  }
 });

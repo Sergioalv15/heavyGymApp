@@ -53,7 +53,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
           accessibilityRole="button"
           accessibilityLabel="Reintentar"
           onPress={this.handleRetry}
-          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.9 : 1 }]}
         >
           <Text style={styles.buttonText}>Reintentar</Text>
         </Pressable>
@@ -63,34 +63,38 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 }
 
 const styles = StyleSheet.create({
+  // Dark premium palette (src/ui/tokens.ts), hardcoded on purpose (see the comment above). System font.
   container: {
     flex: 1,
     padding: 24,
     justifyContent: 'center',
-    backgroundColor: '#0D111A',
+    backgroundColor: '#0B0B0C',
     gap: 12
   },
   title: {
-    color: '#F2F5FF',
+    color: '#F5F5F7',
     fontSize: 24,
-    fontWeight: '800'
+    lineHeight: 30,
+    fontWeight: '700'
   },
   description: {
-    color: '#AAB6D2',
-    fontSize: 16,
-    lineHeight: 24
+    color: '#A1A1A6',
+    fontSize: 17,
+    lineHeight: 22
   },
   button: {
-    minHeight: 48,
+    marginTop: 12,
+    minHeight: 50,
     borderRadius: 12,
-    backgroundColor: '#7D96FF',
+    backgroundColor: '#FF6A1F',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16
   },
   buttonText: {
-    color: '#0D111A',
-    fontSize: 16,
-    fontWeight: '700'
+    color: '#0B0B0C',
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600'
   }
 });

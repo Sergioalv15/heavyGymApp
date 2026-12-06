@@ -1,34 +1,47 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Card, EmptyState, PrimaryButton, Screen } from '@/src/components/AppUi';
 import { MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
 import { createGymRepository } from '@/src/db/gymRepository';
+import {
+  isExerciseDraftDirty,
+  resolveExerciseBackPath,
+  resolveReturnTo,
+  validateExerciseDraft,
+  type ExerciseDraft
+} from '@/src/features/exercises';
+import { useDiscardChangesGuard } from '@/src/features/routines';
 import { useTheme } from '@/src/theme';
+import {
+  Button,
+  Chip,
+  ErrorState,
+  ListGroup,
+  ListRow,
+  Screen,
+  Skeleton,
+  Text,
+  TextField,
+  triggerHaptic,
+  useToast
+} from '@/src/ui';
+import { confirmAsync } from '@/src/utils/confirm';
+import { toUserMessage } from '@/src/utils/userError';
 
-type ReturnTo = 'tab' | 'browser';
-
-const resolveReturnTo = (value: string | string[] | undefined): ReturnTo => {
-  if (value === 'browser') {
-    return 'browser';
-  }
-  return 'tab';
-};
-
-const resolveBackPath = (returnTo: ReturnTo): '/(tabs)/exercises' | '/exercises/browser?returnTo=tab' => {
-  if (returnTo === 'browser') {
-    return '/exercises/browser?returnTo=tab';
-  }
-  return '/(tabs)/exercises';
-};
+const EMPTY_DRAFT: ExerciseDraft = { name: '', notes: '', muscleGroup: null };
 
 export default function ExerciseFormScreen(): React.JSX.Element {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
   const router = useRouter();
+  const toast = useToast();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ exerciseId?: string; returnTo?: string | string[] }>();
 
   const rawExerciseId = params.exerciseId ?? 'new';
@@ -38,14 +51,23 @@ export default function ExerciseFormScreen(): React.JSX.Element {
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroupValue | null>(null);
+  const [initialDraft, setInitialDraft] = useState<ExerciseDraft>(EMPTY_DRAFT);
 
   const [nameError, setNameError] = useState<string | null>(null);
   const [muscleGroupError, setMuscleGroupError] = useState<string | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [deleteStatus, setDeleteStatus] = useState<'idle' | 'deleting' | 'error'>('idle');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const returnTo = resolveReturnTo(params.returnTo);
+  const dirty = status === 'ready' && isExerciseDraftDirty(initialDraft, { name, notes, muscleGroup });
+  const allowLeave = useDiscardChangesGuard(dirty);
+
+  const goBack = useCallback(() => {
+    router.replace(resolveExerciseBackPath(returnTo));
+  }, [returnTo, router]);
 
   const loadExercise = useCallback(async () => {
     if (isCreateMode) {
@@ -66,9 +88,15 @@ export default function ExerciseFormScreen(): React.JSX.Element {
         return;
       }
 
-      setName(exercise.name);
-      setNotes(exercise.notes ?? '');
-      setMuscleGroup((exercise.muscleGroup as MuscleGroupValue | null) ?? null);
+      const loaded: ExerciseDraft = {
+        name: exercise.name,
+        notes: exercise.notes ?? '',
+        muscleGroup: (exercise.muscleGroup as MuscleGroupValue | null) ?? null
+      };
+      setName(loaded.name);
+      setNotes(loaded.notes);
+      setMuscleGroup(loaded.muscleGroup);
+      setInitialDraft(loaded);
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -79,33 +107,17 @@ export default function ExerciseFormScreen(): React.JSX.Element {
     void loadExercise();
   }, [loadExercise]);
 
-  const validate = (): boolean => {
-    let valid = true;
-
-    if (name.trim().length === 0) {
-      setNameError('El nombre es obligatorio.');
-      valid = false;
-    } else {
-      setNameError(null);
-    }
-
-    if (muscleGroup == null) {
-      setMuscleGroupError('El grupo muscular principal es obligatorio.');
-      valid = false;
-    } else {
-      setMuscleGroupError(null);
-    }
-
-    return valid;
-  };
-
   const handleSave = async (): Promise<void> => {
-    if (!validate()) {
+    const validation = validateExerciseDraft({ name, notes, muscleGroup });
+    setNameError(validation.nameError);
+    setMuscleGroupError(validation.muscleGroupError);
+    if (validation.nameError != null || validation.muscleGroupError != null) {
+      triggerHaptic('warning');
       return;
     }
 
     try {
-      setSaveStatus('saving');
+      setSaving(true);
       setSaveError(null);
 
       const payload = {
@@ -117,201 +129,211 @@ export default function ExerciseFormScreen(): React.JSX.Element {
 
       await repository.saveExercise(payload);
 
-      setSaveStatus('success');
-      setTimeout(() => {
-        router.replace(resolveBackPath(returnTo));
-      }, 350);
-    } catch {
-      setSaveStatus('error');
-      setSaveError('No pudimos guardar el ejercicio. Reintentá en unos segundos.');
+      triggerHaptic('success');
+      toast.show({ message: 'Ejercicio guardado correctamente.', tone: 'success' });
+      allowLeave();
+      goBack();
+    } catch (error) {
+      setSaving(false);
+      setSaveError(toUserMessage(error, 'No pudimos guardar el ejercicio. Reintentá en unos segundos.'));
     }
   };
 
-  return (
-    <Screen testID="exercise-form-screen">
-      {status === 'loading' ? (
-        <Card>
-          <Text style={[styles.helperText, { color: theme.colors.textMuted }]}>Cargando datos del ejercicio...</Text>
-        </Card>
-      ) : null}
+  const handleDel = async (id: number | null): Promise<void> => {
+    if (id == null) {
+      return;
+    }
+    const confirmed = await confirmAsync({
+      title: 'Eliminar ejercicio',
+      message: '¿Estás seguro de que deseas eliminar este ejercicio? Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      setDeleteStatus('deleting');
+      setDeleteError(null);
+      await repository.deleteExercise(id);
+      setDeleteStatus('idle');
+      triggerHaptic('warning');
+      allowLeave();
+      goBack();
+    } catch (error) {
+      setDeleteStatus('error');
+      setDeleteError(error instanceof Error ? error.message : 'Error al eliminar ejercicio');
+    }
+  };
 
-      {status === 'error' ? (
-        <EmptyState
+  const title = isCreateMode ? 'Nuevo ejercicio' : 'Editar ejercicio';
+  const deleting = deleteStatus === 'deleting';
+  const busy = saving || deleting;
+
+  if (status === 'error') {
+    return (
+      <Screen testID="exercise-form-screen">
+        <Stack.Screen options={{ title }} />
+        <ErrorState
           title="No pudimos abrir este ejercicio"
           description="Verificá que el ejercicio exista y volvé a intentarlo desde la biblioteca."
-          actionLabel="Volver"
-          onActionPress={() => {
-            router.replace(resolveBackPath(returnTo));
+          onRetry={exerciseId != null && !Number.isNaN(exerciseId) ? () => void loadExercise() : undefined}
+        />
+        <Button label="Volver" variant="tertiary" onPress={goBack} />
+      </Screen>
+    );
+  }
+
+  if (status === 'loading') {
+    return (
+      <Screen testID="exercise-form-screen" scroll={false}>
+        <Stack.Screen options={{ title }} />
+        <View accessible accessibilityLabel="Cargando datos del ejercicio..." style={{ gap: theme.space.md }}>
+          <Skeleton height={48} radius={theme.radius.input} />
+          <View style={[styles.chips, { gap: theme.space.xs }]}>
+            {[72, 88, 64, 96, 80, 70].map((width, index) => (
+              <Skeleton key={index} width={width} height={theme.size.control} radius={theme.radius.control} />
+            ))}
+          </View>
+          <Skeleton height={88} radius={theme.radius.input} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen
+      testID="exercise-form-screen"
+      scroll={false}
+      padded={false}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
+    >
+      <Stack.Screen options={{ title }} />
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={{
+          gap: theme.space.lg,
+          paddingHorizontal: theme.space.gutter,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xl
+        }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
+        <TextField
+          label="Nombre"
+          accessibilityLabel="Nombre del ejercicio"
+          placeholder="Ej: Press banca"
+          value={name}
+          onChangeText={(value) => {
+            setName(value);
+            if (nameError != null) setNameError(null);
+          }}
+          error={nameError}
+          maxLength={80}
+        />
+
+        <View style={{ gap: theme.space.xs }}>
+          <Text variant="subhead" tone="secondary">
+            Grupo muscular principal
+          </Text>
+          <View style={[styles.chips, { gap: theme.space.xs }]}>
+            {MUSCLE_GROUPS.map((option) => (
+              <Chip
+                key={option.value}
+                label={option.label}
+                selected={muscleGroup === option.value}
+                onPress={() => {
+                  setMuscleGroup(option.value);
+                  setMuscleGroupError(null);
+                }}
+              />
+            ))}
+          </View>
+          {muscleGroupError != null ? (
+            <Text variant="footnote" tone="danger" accessibilityRole="alert">
+              {muscleGroupError}
+            </Text>
+          ) : null}
+        </View>
+
+        <TextField
+          label="Notas (opcional)"
+          accessibilityLabel="Notas del ejercicio"
+          placeholder="Ej: Mantener escápulas retraídas"
+          multiline
+          value={notes}
+          onChangeText={setNotes}
+          inputStyle={styles.notesInput}
+        />
+
+        {isCreateMode ? null : (
+          <View style={{ gap: theme.space.xs, marginTop: theme.space.md }}>
+            <ListGroup>
+              <ListRow
+                title={deleting ? 'Eliminando...' : 'Eliminar Ejercicio'}
+                icon="trash-outline"
+                destructive
+                disabled={busy}
+                onPress={() => {
+                  void handleDel(exerciseId);
+                }}
+              />
+            </ListGroup>
+            {deleteStatus === 'error' && deleteError != null ? (
+              <Text
+                variant="footnote"
+                tone="danger"
+                accessibilityRole="alert"
+                style={{ paddingHorizontal: theme.space.md }}
+              >
+                {deleteError}
+              </Text>
+            ) : null}
+          </View>
+        )}
+      </ScrollView>
+
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            gap: theme.space.xs,
+            paddingHorizontal: theme.space.gutter,
+            paddingTop: theme.space.xs,
+            paddingBottom: insets.bottom + theme.space.xs,
+            backgroundColor: theme.colors.background,
+            borderTopColor: theme.colors.separator
+          }
+        ]}
+      >
+        {saveError != null ? (
+          <Text variant="footnote" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {saveError}
+          </Text>
+        ) : null}
+        <Button
+          label="Guardar ejercicio"
+          accessibilityLabel={saving ? 'Guardando...' : 'Guardar ejercicio'}
+          size="lg"
+          fullWidth
+          haptic={null}
+          loading={saving}
+          disabled={busy}
+          testID="exercise-save"
+          onPress={() => {
+            void handleSave();
           }}
         />
-      ) : null}
-
-      {status === 'ready' ? (
-        <ScrollView contentContainerStyle={styles.contentContainer}>
-          <Card title={isCreateMode ? 'Crear ejercicio' : 'Editar ejercicio'}>
-            <Text style={[styles.label, { color: theme.colors.text }]}>Nombre *</Text>
-            <TextInput
-              accessibilityLabel="Nombre del ejercicio"
-              placeholder="Ej: Press banca"
-              placeholderTextColor={theme.colors.textMuted}
-              value={name}
-              onChangeText={setName}
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  borderColor: nameError != null ? theme.colors.danger : theme.colors.border,
-                  backgroundColor: theme.colors.background
-                }
-              ]}
-            />
-            {nameError != null ? <Text style={[styles.errorText, { color: theme.colors.danger }]}>{nameError}</Text> : null}
-
-            <Text style={[styles.label, { color: theme.colors.text }]}>Grupo muscular principal *</Text>
-            <View style={styles.muscleGroupGrid}>
-              {MUSCLE_GROUPS.map((option) => {
-                const selected = muscleGroup === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setMuscleGroup(option.value);
-                    }}
-                    style={({ pressed }) => [
-                      styles.muscleChip,
-                      {
-                        backgroundColor: selected ? theme.colors.surfaceMuted : theme.colors.background,
-                        borderColor: selected ? theme.colors.primary : theme.colors.border,
-                        opacity: pressed ? 0.85 : 1
-                      }
-                    ]}
-                  >
-                    <Text style={[styles.muscleChipText, { color: selected ? theme.colors.primary : theme.colors.text }]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {muscleGroupError != null ? (
-              <Text style={[styles.errorText, { color: theme.colors.danger }]}>{muscleGroupError}</Text>
-            ) : null}
-
-            <Text style={[styles.label, { color: theme.colors.text }]}>Notas (opcional)</Text>
-            <TextInput
-              accessibilityLabel="Notas del ejercicio"
-              placeholder="Ej: Mantener escápulas retraídas"
-              placeholderTextColor={theme.colors.textMuted}
-              multiline
-              value={notes}
-              onChangeText={setNotes}
-              style={[
-                styles.input,
-                styles.notesInput,
-                {
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.background
-                }
-              ]}
-            />
-
-            {saveStatus === 'success' ? (
-              <Text style={[styles.successText, { color: theme.colors.success }]}>Ejercicio guardado correctamente.</Text>
-            ) : null}
-
-            {saveStatus === 'error' && saveError != null ? (
-              <Text style={[styles.errorText, { color: theme.colors.danger }]}>{saveError}</Text>
-            ) : null}
-
-            <PrimaryButton
-              label={saveStatus === 'saving' ? 'Guardando...' : 'Guardar ejercicio'}
-              disabled={saveStatus === 'saving'}
-              onPress={() => {
-                void handleSave();
-              }}
-            />
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                router.replace(resolveBackPath(returnTo));
-              }}
-              style={({ pressed }) => [
-                styles.cancelButton,
-                {
-                  backgroundColor: theme.colors.primary,
-                  opacity: pressed ? 0.85 : 1
-                }
-              ]}
-            >
-              <Text style={[styles.cancelText, { color: theme.colors.onPrimary }]}>Cancelar</Text>
-            </Pressable>
-          </Card>
-        </ScrollView>
-      ) : null}
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  contentContainer: {
-    paddingBottom: 24
-  },
-  helperText: {
-    fontSize: 14,
-    lineHeight: 20
-  },
-  label: {
-    fontSize: 15,
-    fontWeight: '700'
-  },
-  input: {
-    minHeight: 46,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16
-  },
-  notesInput: {
-    minHeight: 110,
-    textAlignVertical: 'top'
-  },
-  muscleGroupGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6
-  },
-  muscleChip: {
-    minHeight: 36,
-    borderWidth: 1,
-    borderRadius: 10,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6
-  },
-  muscleChipText: {
-    fontSize: 13,
-    fontWeight: '700'
-  },
-  errorText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  successText: {
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  cancelButton: {
-    minHeight: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  cancelText: {
-    fontSize: 15,
-    fontWeight: '700'
-  }
+  fill: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  notesInput: { minHeight: 96, textAlignVertical: 'top' },
+  bottomBar: { borderTopWidth: StyleSheet.hairlineWidth }
 });

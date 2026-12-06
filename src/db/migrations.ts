@@ -47,7 +47,36 @@ const ensureWorkoutSessionRoutineSnapshot = async (db: SQLiteDatabase): Promise<
   }
 };
 
+const tableExists = async (db: SQLiteDatabase, tableName: string): Promise<boolean> => {
+  const row = await db.getFirstAsync<TableInfoRow>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?;",
+    tableName
+  );
+  return row != null;
+};
+
+/** Removes routine blocks that point to a routine or exercise that no longer exists. Idempotent. */
+const cleanupOrphanRoutineExercises = async (db: SQLiteDatabase): Promise<void> => {
+  const [hasRoutineExercises, hasRoutines, hasExercises] = await Promise.all([
+    tableExists(db, 'routine_exercises'),
+    tableExists(db, 'routines'),
+    tableExists(db, 'exercises')
+  ]);
+  if (!hasRoutineExercises || !hasRoutines || !hasExercises) {
+    return;
+  }
+  await db.execAsync(`
+    DELETE FROM routine_exercises
+    WHERE routine_id NOT IN (SELECT id FROM routines)
+       OR exercise_id NOT IN (SELECT id FROM exercises);
+  `);
+};
+
 export const initDatabase = async (db: SQLiteDatabase): Promise<void> => {
+  // foreign_keys is a per-connection setting: it must be enabled on every launch, not only on first run.
+  await db.execAsync('PRAGMA foreign_keys = ON;');
+  await cleanupOrphanRoutineExercises(db);
+
   const currentVersionRow = await db.getFirstAsync<UserVersionRow>('PRAGMA user_version;');
   let currentVersion = currentVersionRow?.user_version ?? 0;
 

@@ -7,23 +7,12 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "heavy",
-    "platforms": [
-      "ios",
-      "android",
-      "web"
-    ],
-    "plugins": [
-      "expo-router",
-      "@sentry/react-native",
-      "expo-health-connect",
-      "react-native-health-connect"
-    ],
+    "platforms": ["ios", "android", "web"],
+    "plugins": ["expo-router", "@sentry/react-native", "expo-health-connect", "react-native-health-connect"],
     "experiments": {
       "typedRoutes": true
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "bundleIdentifier": "com.heavy.app",
       "buildNumber": "1",
@@ -41,7 +30,7 @@
       "minSdkVersion": 26,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#0D0D0D"
+        "backgroundColor": "#0B0B0C"
       }
     },
     "web": {
@@ -61,6 +50,7 @@
         "projectId": "3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"
       }
     },
-    "owner": "sergioalv15"
+    "owner": "sergioalv15",
+    "backgroundColor": "#0B0B0C"
   }
 }

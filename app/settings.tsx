@@ -1,40 +1,74 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Linking, Platform, View } from 'react-native';
 
-import { Screen, SectionTitle } from '@/src/components/AppUi';
+import type { AppThemeMode } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
+import { Button, ListGroup, ListRow, Screen, SegmentedControl, useToast, type SegmentOption } from '@/src/ui';
 import { getStepsPermissionStatus, requestStepsPermission, type StepsPermissionStatus } from '@/src/utils/dailySteps';
 
+const THEME_OPTIONS: readonly SegmentOption<AppThemeMode>[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' }
+];
+
+type AboutExtra = { supportEmail?: unknown; privacyUrl?: unknown; termsUrl?: unknown };
+
+const stringOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+
+const extra = (Constants.expoConfig?.extra ?? {}) as AboutExtra;
+const appVersion = Constants.expoConfig?.version ?? null;
+const supportEmail = stringOrNull(extra.supportEmail);
+const privacyUrl = stringOrNull(extra.privacyUrl);
+const termsUrl = stringOrNull(extra.termsUrl);
+
 export default function SettingsScreen(): React.JSX.Element {
-  const { theme } = useTheme();
-  const router = useRouter();
+  const { theme, mode, setMode } = useTheme();
+  const toast = useToast();
 
   const [permStatus, setPermStatus] = useState<StepsPermissionStatus>({
-    isAvailable: false, isGranted: false, isLoading: true
+    isAvailable: false,
+    isGranted: false,
+    isLoading: true
   });
   const [isRequesting, setIsRequesting] = useState(false);
 
   const loadStatus = useCallback(async () => {
-    setPermStatus(prev => ({ ...prev, isLoading: true }));
+    setPermStatus((prev) => ({ ...prev, isLoading: true }));
     const status = await getStepsPermissionStatus();
     setPermStatus(status);
   }, []);
 
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
+  // Re-check on focus: the permission can change in the system settings while the app is in the background.
+  useFocusEffect(
+    useCallback(() => {
+      void loadStatus();
+    }, [loadStatus])
+  );
 
   const handleRequest = useCallback(async () => {
     setIsRequesting(true);
     try {
       const granted = await requestStepsPermission();
-      setPermStatus(prev => ({ ...prev, isGranted: granted }));
+      setPermStatus((prev) => ({ ...prev, isGranted: granted }));
     } finally {
       setIsRequesting(false);
     }
   }, []);
+
+  const openLink = useCallback(
+    async (url: string) => {
+      try {
+        await Linking.openURL(url);
+      } catch {
+        toast.show({ message: 'No pudimos abrir el enlace.', tone: 'danger' });
+      }
+    },
+    [toast]
+  );
 
   const permissionLabel = permStatus.isLoading
     ? 'Consultando…'
@@ -49,125 +83,88 @@ export default function SettingsScreen(): React.JSX.Element {
         : 'Permiso no concedido';
 
   const showRequestButton = permStatus.isAvailable && !permStatus.isGranted;
+  const activityFooter =
+    !permStatus.isLoading && !permStatus.isAvailable && Platform.OS === 'android'
+      ? 'Instalá Health Connect desde Google Play y vinculá Samsung Health para ver tus pasos.'
+      : 'Heavy solo lee tus pasos de hoy para mostrarlos en Inicio.';
+
+  const hasAbout = appVersion != null || supportEmail != null || privacyUrl != null || termsUrl != null;
 
   return (
-    <Screen>
-      <View style={styles.headerRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Volver"
-          onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.backButton,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
-          <Text style={[styles.backText, { color: theme.colors.text }]}>Inicio</Text>
-        </Pressable>
-      </View>
-      <Text style={[styles.title, { color: theme.colors.text }]}>Ajustes</Text>
-
-      <View style={styles.section}>
-        <SectionTitle>Actividad y pasos</SectionTitle>
-        <View style={[styles.statusRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-          <View style={styles.statusInfo}>
-            <Text style={[styles.statusLabel, { color: theme.colors.text }]}>Pasos diarios</Text>
-            <Text style={[styles.statusValue, { color: theme.colors.textMuted }]}>
-              {permissionLabel}
-            </Text>
-          </View>
-          {permStatus.isGranted ? (
-            <Ionicons name="checkmark-circle" size={24} color={theme.colors.primary} />
-          ) : null}
+    <Screen testID="settings-screen" contentContainerStyle={{ gap: theme.space.xl }}>
+      <ListGroup header="Apariencia">
+        <View style={{ padding: theme.space.sm }}>
+          <SegmentedControl
+            options={THEME_OPTIONS}
+            value={mode}
+            onChange={(next) => void setMode(next)}
+            accessibilityLabel="Tema de la app"
+            testID="settings-theme"
+          />
         </View>
+      </ListGroup>
 
+      <View style={{ gap: theme.space.sm }}>
+        <ListGroup header="Actividad y pasos" footer={activityFooter}>
+          <ListRow
+            icon="footsteps-outline"
+            title="Pasos diarios"
+            subtitle={permissionLabel}
+            trailing={
+              permStatus.isGranted ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={theme.size.icon.md}
+                  color={theme.colors.success}
+                  accessibilityLabel="Permiso concedido"
+                />
+              ) : undefined
+            }
+          />
+        </ListGroup>
         {showRequestButton ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={isRequesting}
-            onPress={handleRequest}
-            style={({ pressed }) => [
-              styles.actionButton,
-              {
-                backgroundColor: theme.colors.primary,
-                opacity: pressed || isRequesting ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.actionButtonText, { color: theme.colors.onPrimary }]}>
-              {isRequesting ? 'Solicitando…' : 'Conceder permiso de pasos'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {!permStatus.isAvailable && Platform.OS === 'android' ? (
-          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
-            Instalá Health Connect desde Google Play y vinculá Samsung Health para ver tus pasos.
-          </Text>
+          <Button
+            label={isRequesting ? 'Solicitando…' : 'Conceder permiso de pasos'}
+            loading={isRequesting}
+            fullWidth
+            onPress={() => void handleRequest()}
+          />
         ) : null}
       </View>
+
+      {hasAbout ? (
+        <ListGroup header="Acerca de">
+          {appVersion != null ? <ListRow icon="information-circle-outline" title="Versión" value={appVersion} /> : null}
+          {supportEmail != null ? (
+            <ListRow
+              icon="mail-outline"
+              title="Soporte"
+              subtitle={supportEmail}
+              chevron
+              accessibilityHint="Abre tu app de correo"
+              onPress={() => void openLink(`mailto:${supportEmail}`)}
+            />
+          ) : null}
+          {privacyUrl != null ? (
+            <ListRow
+              icon="shield-checkmark-outline"
+              title="Política de privacidad"
+              chevron
+              accessibilityHint="Abre el navegador"
+              onPress={() => void openLink(privacyUrl)}
+            />
+          ) : null}
+          {termsUrl != null ? (
+            <ListRow
+              icon="document-text-outline"
+              title="Términos de uso"
+              chevron
+              accessibilityHint="Abre el navegador"
+              onPress={() => void openLink(termsUrl)}
+            />
+          ) : null}
+        </ListGroup>
+      ) : null}
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  backText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    marginBottom: 24,
-  },
-  section: {
-    gap: 8,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-  },
-  statusInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  statusLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  statusValue: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  actionButton: {
-    minHeight: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  actionButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  hint: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '500',
-  },
-});
