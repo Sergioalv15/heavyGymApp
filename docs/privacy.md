@@ -44,13 +44,13 @@ Para detectar y corregir fallos, Heavy envía informes técnicos de errores a Se
 - el modelo de dispositivo, la versión de Android y la versión de la aplicación,
 - un identificador técnico aleatorio de la instalación.
 
-Los informes no incluyen tu nombre, email, ubicación, entrenamientos ni datos de Health Connect. Se transmiten cifrados (HTTPS) y Sentry los conserva un máximo de 90 días. Más información: [política de privacidad de Sentry](https://sentry.io/privacy/).
+Los informes no incluyen tu nombre, email, ubicación ni datos de Health Connect, y la app no añade a ellos tus entrenamientos ni lo que tocas en pantalla. En casos excepcionales, el texto técnico de un error podría contener un fragmento de algo que escribiste (por ejemplo, el nombre de un ejercicio). Se transmiten cifrados (HTTPS) y Sentry los conserva un máximo de 90 días. Más información: [política de privacidad de Sentry](https://sentry.io/privacy/).
 
 ## Permisos de Android
 
 - `health.READ_STEPS`: leer los pasos diarios desde Health Connect (opcional).
 - `POST_NOTIFICATIONS`: mostrar la notificación del entrenamiento activo (opcional).
-- `INTERNET` y `ACCESS_NETWORK_STATE`: enviar los informes de errores cuando hay conexión y abrir enlaces.
+- `INTERNET` y `ACCESS_NETWORK_STATE`: enviar los informes de errores cuando hay conexión.
 - `VIBRATE`: respuesta háptica.
 
 ## Eliminar tus datos
@@ -61,7 +61,7 @@ Los informes no incluyen tu nombre, email, ubicación, entrenamientos ni datos d
 
 ## Menores
 
-Heavy no está dirigida a menores de 13 años y no recoge datos de forma consciente de menores.
+Heavy está dirigida a mayores de 18 años y no recoge datos de forma consciente de menores.
 
 ## Seguridad
 

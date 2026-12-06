@@ -195,3 +195,14 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Google Play rejects debug-signed bundles: fail release builds instead of silently using debug.keystore.
+// EAS injects its own keystore, so this only trips local builds without credentials.json.
+tasks.matching { it.name == 'bundleRelease' || it.name == 'assembleRelease' }.configureEach { task ->
+    task.doFirst {
+        def cfg = android.buildTypes.release.signingConfig
+        if (cfg == null || cfg.storeFile?.name == 'debug.keystore') {
+            throw new GradleException("Release build is signed with the debug key. Download the EAS keystore: `eas credentials -p android` -> credentials.json")
+        }
+    }
+}

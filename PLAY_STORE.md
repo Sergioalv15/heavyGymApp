@@ -22,7 +22,7 @@ Sin una URL de privacidad activa, Google rechaza la app.
    ```bash
    eas env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --value "<tu DSN>" --visibility plaintext
    ```
-3. En Sentry: **Settings → Security & Privacy**, activa *Prevent Storing of IP Addresses* y deja la retención en 90 días o menos (es lo que promete la política).
+3. En Sentry: **Settings → Security & Privacy**, activa _Prevent Storing of IP Addresses_ y deja la retención en 90 días o menos (es lo que promete la política).
 
 ## 3. Cuenta de desarrollador
 
@@ -45,6 +45,11 @@ npm run prepare:release
 eas build -p android --profile production   # genera un .aab firmado
 ```
 
+Subir a la prueba cerrada:
+
+- **La primera vez**, sube el `.aab` a mano en Play Console (**Pruebas → Prueba cerrada → Crear versión**). La API de Google no acepta la primera subida.
+- Después puedes usar `eas submit -p android --profile production`, que sube a la pista `alpha` (prueba cerrada) definida en `eas.json`. Cuando tengas acceso a producción, promociona la versión desde Play Console o cambia `track` a `production`.
+
 ## 5. Firma: no perder tus datos
 
 Play vuelve a firmar la app con su clave (Play App Signing). Si Google genera una clave nueva, la versión de Play **no puede actualizar** la APK que tienes instalada ahora: habría que desinstalarla y se pierden los entrenamientos.
@@ -53,24 +58,24 @@ Para conservarlos, al crear la app en Play Console elige **App integrity → Use
 
 ## 6. Crear la app y rellenar "Contenido de la aplicación"
 
-**Crear app:** nombre "Heavy", idioma predeterminado español (España), tipo *Aplicación*, *Gratis*.
+**Crear app:** nombre "Heavy", idioma predeterminado español (España), tipo _Aplicación_, _Gratis_.
 
-| Formulario | Respuesta |
-| --- | --- |
-| Política de privacidad | `https://sergioalv15.github.io/heavyGymApp/privacy.html` |
-| Acceso a la aplicación | Todas las funciones están disponibles sin restricciones (no hay inicio de sesión) |
-| Anuncios | No contiene anuncios |
-| Clasificación de contenido | Categoría *Utilidad, productividad, comunicación u otra*; responde **No** a todo (sin violencia, sexo, apuestas, compras, interacción entre usuarios ni ubicación compartida). Resultado esperado: PEGI 3 / Everyone |
-| Público objetivo | **18 años o más**. No marques edades menores: activaría la política de familias |
-| Apps de noticias / gobierno / financieras / préstamos / COVID-19 | No |
-| Apps de salud | Marca **Actividad y fitness**. No es un dispositivo médico ni da consejo médico |
+| Formulario                                                       | Respuesta                                                                                                                                                                                                            |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Política de privacidad                                           | `https://sergioalv15.github.io/heavyGymApp/privacy.html`                                                                                                                                                             |
+| Acceso a la aplicación                                           | Todas las funciones están disponibles sin restricciones (no hay inicio de sesión)                                                                                                                                    |
+| Anuncios                                                         | No contiene anuncios                                                                                                                                                                                                 |
+| Clasificación de contenido                                       | Categoría _Utilidad, productividad, comunicación u otra_; responde **No** a todo (sin violencia, sexo, apuestas, compras, interacción entre usuarios ni ubicación compartida). Resultado esperado: PEGI 3 / Everyone |
+| Público objetivo                                                 | **18 años o más**. No marques edades menores: activaría la política de familias                                                                                                                                      |
+| Apps de noticias / gobierno / financieras / préstamos / COVID-19 | No                                                                                                                                                                                                                   |
+| Apps de salud                                                    | Marca **Actividad y fitness**. No es un dispositivo médico ni da consejo médico                                                                                                                                      |
 
 ### Permisos de Health Connect
 
 En **Contenido de la aplicación → Permisos de Health Connect**:
 
 - Permiso: **Pasos (lectura)**.
-- Uso: *Fitness*.
+- Uso: _Fitness_.
 - Justificación (pega esto):
   > Heavy es un registro de entrenamientos de fuerza. Lee el número de pasos del día desde Health Connect para mostrarlo en la pantalla de inicio junto al resumen de entrenamiento. Los pasos solo se muestran en el dispositivo; no se almacenan en servidores ni se comparten con terceros. El permiso es opcional y la app funciona sin él.
 - Vídeo: Google suele pedir un vídeo corto (YouTube oculto) mostrando la pantalla de inicio, el botón de conceder permiso, el diálogo de Health Connect y los pasos ya mostrados.
@@ -86,17 +91,17 @@ Los datos que solo se procesan en el dispositivo (entrenamientos y pasos) **no s
 - ¿Los usuarios pueden pedir que se eliminen sus datos? **Sí** (por email; URL: la política de privacidad).
 - Tipos de datos:
 
-| Tipo | Recogido | Compartido | Efímero | Obligatorio | Finalidad |
-| --- | --- | --- | --- | --- | --- |
-| Información y rendimiento de la app → Registros de fallos | Sí | No | No | Sí | Analítica |
-| Información y rendimiento de la app → Diagnósticos | Sí | No | No | Sí | Analítica |
-| Dispositivo u otros identificadores | Sí | No | No | Sí | Analítica |
+| Tipo                                                      | Recogido | Compartido | Efímero | Obligatorio | Finalidad |
+| --------------------------------------------------------- | -------- | ---------- | ------- | ----------- | --------- |
+| Información y rendimiento de la app → Registros de fallos | Sí       | No         | No      | Sí          | Analítica |
+| Información y rendimiento de la app → Diagnósticos        | Sí       | No         | No      | Sí          | Analítica |
+| Dispositivo u otros identificadores                       | Sí       | No         | No      | Sí          | Analítica |
 
 "Compartido" es No porque Sentry actúa como proveedor de servicios que trata los datos por cuenta del desarrollador.
 
 ## 7. Ficha de Play Store
 
-- **Descripción breve** (máximo 80 caracteres), por ejemplo: *Registra tus entrenamientos de fuerza, rutinas, series y progreso.*
+- **Descripción breve** (máximo 80 caracteres), por ejemplo: _Registra tus entrenamientos de fuerza, rutinas, series y progreso._
 - **Descripción completa** (máximo 4000): describe lo que hace la app. No prometas resultados de salud, no uses "la mejor", "n.º 1" ni nombres de otras marcas, y no metas listas de palabras clave.
 - **Icono:** PNG 512×512.
 - **Gráfico de funciones:** PNG o JPG 1024×500.
