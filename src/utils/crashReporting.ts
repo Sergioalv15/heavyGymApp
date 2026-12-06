@@ -11,6 +11,8 @@ export const initCrashReporting = (): void => {
 
   Sentry.init({
     dsn: sentryDsn,
+    // Privacy policy and Play data safety promise no personal data: no IP, user or request bodies.
+    sendDefaultPii: false,
     tracesSampleRate: __DEV__ ? 1.0 : 0.1,
     environment: __DEV__ ? 'development' : 'production'
   });
