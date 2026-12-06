@@ -50,8 +50,8 @@
     },
     "extra": {
       "supportEmail": "sergioalv961@gmail.com",
-      "privacyUrl": "https://sergioalv15.github.io/heavyGymApp/privacy.html",
-      "termsUrl": "https://sergioalv15.github.io/heavyGymApp/terms.html",
+      "privacyUrl": "https://sergioalv15.github.io/heavyGymApp-pages/privacy.html",
+      "termsUrl": "https://sergioalv15.github.io/heavyGymApp-pages/terms.html",
       "router": {},
       "eas": {
         "projectId": "3a26446d-a585-4bb4-ac62-f2d9ffcd8aad"

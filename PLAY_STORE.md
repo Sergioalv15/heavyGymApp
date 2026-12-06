@@ -6,12 +6,12 @@ Haz los pasos en orden. Cada respuesta de los formularios coincide con lo que ha
 
 ## 1. Publicar la política de privacidad (GitHub Pages)
 
-1. Fusiona esta rama en `main` y súbela.
-2. En GitHub: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs`**.
-   - Con una cuenta gratuita, Pages solo funciona en repositorios **públicos**. Si no quieres publicar el código, crea un repositorio público aparte (por ejemplo, `heavy-legal`) con solo el contenido de `docs/` y actualiza las URL de `app.json` y `android/app/src/main/res/values/strings.xml`.
-3. Comprueba que abren sin iniciar sesión:
-   - https://sergioalv15.github.io/heavyGymApp/privacy.html
-   - https://sergioalv15.github.io/heavyGymApp/terms.html
+La política se publica desde el repositorio público [`heavyGymApp-pages`](https://github.com/Sergioalv15/heavyGymApp-pages), para que `heavyGymApp` pueda ser privado. El texto original está en `docs/` de este repositorio: si lo cambias, copia `docs/*.md` a la carpeta `docs/` de `heavyGymApp-pages`.
+
+1. En `heavyGymApp-pages`: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs`**.
+2. Comprueba que abren sin iniciar sesión:
+   - https://sergioalv15.github.io/heavyGymApp-pages/privacy.html
+   - https://sergioalv15.github.io/heavyGymApp-pages/terms.html
 
 Sin una URL de privacidad activa, Google rechaza la app.
 
@@ -62,7 +62,7 @@ Para conservarlos, al crear la app en Play Console elige **App integrity → Use
 
 | Formulario                                                       | Respuesta                                                                                                                                                                                                            |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Política de privacidad                                           | `https://sergioalv15.github.io/heavyGymApp/privacy.html`                                                                                                                                                             |
+| Política de privacidad                                           | `https://sergioalv15.github.io/heavyGymApp-pages/privacy.html`                                                                                                                                                       |
 | Acceso a la aplicación                                           | Todas las funciones están disponibles sin restricciones (no hay inicio de sesión)                                                                                                                                    |
 | Anuncios                                                         | No contiene anuncios                                                                                                                                                                                                 |
 | Clasificación de contenido                                       | Categoría _Utilidad, productividad, comunicación u otra_; responde **No** a todo (sin violencia, sexo, apuestas, compras, interacción entre usuarios ni ubicación compartida). Resultado esperado: PEGI 3 / Everyone |

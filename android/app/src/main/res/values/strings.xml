@@ -1,5 +1,5 @@
 <resources>
   <string name="app_name">Heavy</string>
   <string name="expo_runtime_version">1.0.0</string>
-  <string name="privacy_policy_url" translatable="false">https://sergioalv15.github.io/heavyGymApp/privacy.html</string>
+  <string name="privacy_policy_url" translatable="false">https://sergioalv15.github.io/heavyGymApp-pages/privacy.html</string>
 </resources>
