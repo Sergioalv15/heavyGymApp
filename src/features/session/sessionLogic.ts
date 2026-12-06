@@ -240,3 +240,26 @@ export const isHeaderInView = (offset: number, headerBottom: number): boolean =>
   'worklet';
   return offset < headerBottom;
 };
+
+export type DirtyDraftUpdate = { setId: number; values: SetValues };
+
+/**
+ * Typed but unconfirmed (no ✓) row edits that would change a stored set, parsed for saving. Drafts of sets no
+ * longer in the session are ignored; the first invalid draft fails the whole batch so nothing half-saves.
+ */
+export const collectDirtyDrafts = (
+  session: Pick<WorkoutSessionRecord, 'exercises'>,
+  drafts: ReadonlyMap<number, SetDraft>
+): { ok: true; updates: DirtyDraftUpdate[] } | { ok: false; message: string } => {
+  const updates: DirtyDraftUpdate[] = [];
+  for (const exercise of session.exercises) {
+    for (const set of exercise.sets) {
+      const draft = drafts.get(set.id);
+      if (draft == null || !isDraftDirty(draft, set)) continue;
+      const parsed = parseSetDraft(draft);
+      if (!parsed.ok) return { ok: false, message: parsed.message };
+      updates.push({ setId: set.id, values: parsed.values });
+    }
+  }
+  return { ok: true, updates };
+};

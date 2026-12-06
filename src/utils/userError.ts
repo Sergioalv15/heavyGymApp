@@ -12,8 +12,7 @@
  * traces ni mensajes técnicos crudos al usuario.
  */
 
-const includesAny = (value: string, tokens: string[]): boolean =>
-  tokens.some((token) => value.includes(token));
+const includesAny = (value: string, tokens: string[]): boolean => tokens.some((token) => value.includes(token));
 
 export const toUserMessage = (error: unknown, fallbackMessage: string): string => {
   if (!(error instanceof Error)) {
@@ -76,7 +75,12 @@ export const toUserMessage = (error: unknown, fallbackMessage: string): string =
       'La sesión contiene un ejercicio inválido',
       'El peso debe ser un número',
       'Las repeticiones deben ser un número',
-      'El RIR debe ser un número'
+      'El RIR debe ser un número',
+      'No encontramos el entreno',
+      'Solo se puede descartar un entreno en curso',
+      'La fecha u hora no es válida',
+      'La hora de fin debe ser posterior',
+      'Solo se pueden cambiar las horas'
     ])
   ) {
     return rawMessage;

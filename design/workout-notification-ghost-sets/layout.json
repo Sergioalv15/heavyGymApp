@@ -1,0 +1,29 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "system": {
+      "x": 0,
+      "y": 0
+    },
+    "01-notificacion-activa.html": {
+      "x": 1527,
+      "y": 25
+    },
+    "02-filas-fantasma.html": {
+      "x": 2840,
+      "y": 0
+    },
+    "03-franja-ultima-vez.html": {
+      "x": 3820,
+      "y": 0
+    },
+    "04-columna-anterior.html": {
+      "x": 4800,
+      "y": 0
+    },
+    "05-plan-implementacion.html": {
+      "x": 5780,
+      "y": 0
+    }
+  }
+}

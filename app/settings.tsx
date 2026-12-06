@@ -1,13 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Platform, View } from 'react-native';
 
 import type { AppThemeMode } from '@/src/db/gymRepository';
 import { useTheme } from '@/src/theme';
 import { Button, ListGroup, ListRow, Screen, SegmentedControl, useToast, type SegmentOption } from '@/src/ui';
-import { getStepsPermissionStatus, requestStepsPermission, type StepsPermissionStatus } from '@/src/utils/dailySteps';
+import {
+  getStepsPermissionStatus,
+  openStepsSettings,
+  requestStepsPermission,
+  type StepsPermissionStatus
+} from '@/src/utils/dailySteps';
 
 const THEME_OPTIONS: readonly SegmentOption<AppThemeMode>[] = [
   { value: 'light', label: 'Claro' },
@@ -49,15 +54,36 @@ export default function SettingsScreen(): React.JSX.Element {
     }, [loadStatus])
   );
 
+  // Coming back from Health Connect / Ajustes does not refocus the screen, only reactivates the app.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void loadStatus();
+    });
+    return () => subscription.remove();
+  }, [loadStatus]);
+
   const handleRequest = useCallback(async () => {
     setIsRequesting(true);
     try {
       const granted = await requestStepsPermission();
       setPermStatus((prev) => ({ ...prev, isGranted: granted }));
+      if (!granted) {
+        // Health Connect stops showing the dialog after two denials; the settings are the way out.
+        toast.show({
+          message: 'No se concedió el permiso de pasos.',
+          tone: 'danger',
+          actionLabel: Platform.OS === 'android' ? 'Abrir Health Connect' : 'Abrir Ajustes',
+          onAction: () => {
+            void openStepsSettings().catch(() => {
+              toast.show({ message: 'No pudimos abrir los ajustes.', tone: 'danger' });
+            });
+          }
+        });
+      }
     } finally {
       setIsRequesting(false);
     }
-  }, []);
+  }, [toast]);
 
   const openLink = useCallback(
     async (url: string) => {
@@ -85,7 +111,7 @@ export default function SettingsScreen(): React.JSX.Element {
   const showRequestButton = permStatus.isAvailable && !permStatus.isGranted;
   const activityFooter =
     !permStatus.isLoading && !permStatus.isAvailable && Platform.OS === 'android'
-      ? 'Instalá Health Connect desde Google Play y vinculá Samsung Health para ver tus pasos.'
+      ? 'Instala Health Connect desde Google Play y vincula Samsung Health para ver tus pasos.'
       : 'Heavy solo lee tus pasos de hoy para mostrarlos en Inicio.';
 
   const hasAbout = appVersion != null || supportEmail != null || privacyUrl != null || termsUrl != null;

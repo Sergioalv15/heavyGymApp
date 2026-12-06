@@ -6,21 +6,21 @@ Los datos nunca salen del dispositivo. Sin cuenta, sin nube, sin humo.
 
 ## Stack
 
-| Capa | Tecnología |
-|------|-----------|
-| Framework | Expo SDK 56 + React Native |
-| Navegación | expo-router (file-based) |
-| Persistencia | expo-sqlite (local-first) |
-| Lenguaje | TypeScript estricto |
-| UI | Tokens semánticos + diseño minimalista |
-| Salud | expo-sensors (iOS) + react-native-health-connect (Android) |
+| Capa         | Tecnología                                                 |
+| ------------ | ---------------------------------------------------------- |
+| Framework    | Expo SDK 56 + React Native                                 |
+| Navegación   | expo-router (file-based)                                   |
+| Persistencia | expo-sqlite (local-first)                                  |
+| Lenguaje     | TypeScript estricto                                        |
+| UI           | Tokens semánticos + diseño minimalista                     |
+| Salud        | expo-sensors (iOS) + react-native-health-connect (Android) |
 
 ## Funcionalidades
 
 - **Biblioteca de ejercicios** — CRUD completo con nombre, descripción y categoría.
 - **Rutinas** — Creación y edición de rutinas con ejercicios, series, repeticiones y RIR.
-- **Entrenamiento** — Sesión activa con temporizador, registro de series y métricas en vivo.
-- **Historial** — Calendario quincenal con detalle por día, festivos nacionales y modal de repaso.
+- **Entrenamiento** — Sesión activa con temporizador, registro de series y métricas en vivo. Solo puede haber una sesión activa; si empiezas una rutina por error, puedes **descartarla** (desde la sesión o desde Entrenar) y no queda en el historial.
+- **Historial** — Calendario quincenal con detalle por día, festivos nacionales y modal de repaso. Cada entreno se puede **editar** (peso, reps y RIR, añadir o borrar series, quitar ejercicios, cambiar fecha y hora de inicio/fin) o **eliminar**.
 - **Dashboard** — Resumen del estado actual con pasos del día, marcas destacadas y acceso rápido.
 - **Modo oscuro** — Tema persistente con toggle.
 - **Contenido offline** — 100% local. Sin conexión ni registro.

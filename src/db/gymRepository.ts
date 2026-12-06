@@ -242,6 +242,19 @@ export type AddSetToSessionExerciseInput = {
   rir?: number | null;
 };
 
+/** Past of one session exercise, used for the informative ghost sets (see src/features/session/ghostSets.ts). */
+export type ExerciseHistoryRecord = {
+  lastCompletedAt: string | null;
+  lastSets: { weight: number | null; reps: number | null; rir: number | null }[];
+  best: { weight: number | null; reps: number | null; rir: number | null } | null;
+};
+
+export type UpdateSessionTimesInput = {
+  sessionId: number;
+  startedAt: string;
+  completedAt: string;
+};
+
 export type UpdateSetInput = {
   setId: number;
   weight: number | null;
@@ -809,7 +822,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
          routine_name_snapshot,
          started_at,
          completed_at,
-         CAST((julianday(completed_at) - julianday(started_at)) * 24 * 60 AS INTEGER) AS duration_minutes
+         (CAST(strftime('%s', completed_at) AS INTEGER) - CAST(strftime('%s', started_at) AS INTEGER)) / 60 AS duration_minutes
        FROM workout_sessions
        WHERE status = 'completed' AND completed_at IS NOT NULL
        ORDER BY completed_at DESC;`
@@ -818,9 +831,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     return rows.map(mapCompletedSessionSummaryRow);
   };
 
-  const assertSessionExerciseBelongsToActiveSession = async (
-    sessionExerciseId: number
-  ): Promise<{ sessionId: number }> => {
+  const assertSessionExerciseExists = async (sessionExerciseId: number): Promise<{ sessionId: number }> => {
     const row = await db.getFirstAsync<SessionStatusRow>(
       `SELECT
          ws.id AS session_id,
@@ -833,19 +844,13 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     );
 
     if (row == null) {
-      throw new Error('No encontramos el ejercicio dentro de la sesión activa.');
-    }
-
-    if (row.status !== 'active') {
-      throw new Error('No se puede modificar una sesión ya finalizada.');
+      throw new Error('No encontramos el ejercicio dentro de la sesión.');
     }
 
     return { sessionId: row.session_id };
   };
 
-  const assertSetBelongsToActiveSession = async (
-    setId: number
-  ): Promise<{ sessionId: number; sessionExerciseId: number }> => {
+  const assertSetExists = async (setId: number): Promise<{ sessionId: number; sessionExerciseId: number }> => {
     const row = await db.getFirstAsync<{
       session_id: number;
       session_exercise_id: number;
@@ -867,10 +872,6 @@ export const createGymRepository = (db: SQLiteDatabase) => {
       throw new Error('No encontramos la serie solicitada.');
     }
 
-    if (row.status !== 'active') {
-      throw new Error('No se puede modificar una sesión ya finalizada.');
-    }
-
     return {
       sessionId: row.session_id,
       sessionExerciseId: row.session_exercise_id
@@ -883,7 +884,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
         "SELECT id FROM workout_sessions WHERE status = 'active' LIMIT 1;"
       );
       if (activeSession != null) {
-        throw new Error('Ya existe una sesión activa. Finalízala antes de iniciar otra.');
+        throw new Error('Ya existe una sesión activa. Finalízala o descártala antes de iniciar otra.');
       }
 
       const routine = await db.getFirstAsync<RoutineRow>(
@@ -965,7 +966,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const addSetToSessionExercise = async (input: AddSetToSessionExerciseInput): Promise<number> => {
     return runExclusiveTransaction(db, async () => {
-      await assertSessionExerciseBelongsToActiveSession(input.sessionExerciseId);
+      await assertSessionExerciseExists(input.sessionExerciseId);
 
       const lastSet = await db.getFirstAsync<LastSetRow>(
         `SELECT
@@ -1014,7 +1015,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const updateSet = async (input: UpdateSetInput): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
-      await assertSetBelongsToActiveSession(input.setId);
+      await assertSetExists(input.setId);
       validateSetMetrics(input.weight, input.reps, input.rir);
 
       const now = nowIso();
@@ -1033,7 +1034,7 @@ export const createGymRepository = (db: SQLiteDatabase) => {
 
   const deleteSet = async (setId: number): Promise<void> => {
     await runExclusiveTransaction(db, async () => {
-      const ownership = await assertSetBelongsToActiveSession(setId);
+      const ownership = await assertSetExists(setId);
 
       await db.runAsync('DELETE FROM sets WHERE id = ?;', setId);
 
@@ -1143,8 +1144,157 @@ export const createGymRepository = (db: SQLiteDatabase) => {
     });
   };
 
+  const removeSessionExercise = async (sessionExerciseId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      await assertSessionExerciseExists(sessionExerciseId);
+      // Sets go with it through ON DELETE CASCADE.
+      await db.runAsync('DELETE FROM session_exercises WHERE id = ?;', sessionExerciseId);
+    });
+  };
+
+  const updateSessionTimes = async (input: UpdateSessionTimesInput): Promise<void> => {
+    const startedMs = Date.parse(input.startedAt);
+    const completedMs = Date.parse(input.completedAt);
+    if (!Number.isFinite(startedMs) || !Number.isFinite(completedMs)) {
+      throw new Error('La fecha u hora no es válida.');
+    }
+    if (completedMs <= startedMs) {
+      throw new Error('La hora de fin debe ser posterior a la de inicio.');
+    }
+
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<SessionStatusRow>(
+        'SELECT id AS session_id, status FROM workout_sessions WHERE id = ? LIMIT 1;',
+        input.sessionId
+      );
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      if (current.status !== 'completed') {
+        throw new Error('Solo se pueden cambiar las horas de un entreno finalizado.');
+      }
+
+      await db.runAsync(
+        `UPDATE workout_sessions
+         SET started_at = ?, completed_at = ?, updated_at = ?
+         WHERE id = ?;`,
+        new Date(startedMs).toISOString(),
+        new Date(completedMs).toISOString(),
+        nowIso(),
+        input.sessionId
+      );
+    });
+  };
+
+  /** Deletes a session of any status (discard an active one or remove a finished one) with its exercises and sets. */
+  const deleteWorkoutSession = async (sessionId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<IdRow>('SELECT id FROM workout_sessions WHERE id = ? LIMIT 1;', sessionId);
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      // session_exercises and sets go with it through ON DELETE CASCADE.
+      await db.runAsync('DELETE FROM workout_sessions WHERE id = ?;', sessionId);
+    });
+  };
+
+  /**
+   * For each exercise of the session: the last completed session (any routine, never this one) that included it,
+   * with its sets in order, and the heaviest set ever logged for it. Keyed by session exercise id.
+   */
+  const getExerciseHistoryForSession = async (sessionId: number): Promise<Record<number, ExerciseHistoryRecord>> => {
+    const exercises = await db.getAllAsync<{ id: number; exercise_id: number | null }>(
+      'SELECT id, exercise_id FROM session_exercises WHERE session_id = ? ORDER BY position ASC;',
+      sessionId
+    );
+
+    const result: Record<number, ExerciseHistoryRecord> = {};
+    for (const exercise of exercises) {
+      if (exercise.exercise_id == null) {
+        result[exercise.id] = { lastCompletedAt: null, lastSets: [], best: null };
+        continue;
+      }
+
+      const last = await db.getFirstAsync<{ session_exercise_id: number; completed_at: string }>(
+        `SELECT se.id AS session_exercise_id, ws.completed_at
+         FROM session_exercises se
+         INNER JOIN workout_sessions ws ON ws.id = se.session_id
+         WHERE se.exercise_id = ? AND ws.status = 'completed' AND ws.completed_at IS NOT NULL AND ws.id <> ?
+         ORDER BY ws.completed_at DESC, ws.id DESC
+         LIMIT 1;`,
+        exercise.exercise_id,
+        sessionId
+      );
+
+      const lastSets =
+        last == null
+          ? []
+          : await db.getAllAsync<{ weight: number | null; reps: number | null; rir: number | null }>(
+              'SELECT weight, reps, rir FROM sets WHERE session_exercise_id = ? ORDER BY set_index ASC;',
+              last.session_exercise_id
+            );
+
+      // Same ranking as listTopBestMarks.
+      const best = await db.getFirstAsync<{ weight: number | null; reps: number | null; rir: number | null }>(
+        `SELECT s.weight, s.reps, s.rir
+         FROM sets s
+         INNER JOIN session_exercises se ON se.id = s.session_exercise_id
+         INNER JOIN workout_sessions ws ON ws.id = se.session_id
+         WHERE se.exercise_id = ? AND ws.status = 'completed' AND ws.id <> ? AND s.weight IS NOT NULL
+         ORDER BY s.weight DESC, COALESCE(s.reps, -1) DESC, COALESCE(s.rir, -1) DESC, s.id DESC
+         LIMIT 1;`,
+        exercise.exercise_id,
+        sessionId
+      );
+
+      result[exercise.id] = {
+        lastCompletedAt: last?.completed_at ?? null,
+        lastSets: lastSets.map((set) => ({ weight: set.weight, reps: set.reps, rir: set.rir })),
+        best: best == null ? null : { weight: best.weight, reps: best.reps, rir: best.rir }
+      };
+    }
+    return result;
+  };
+
+  /** Saved (✓) sets out of all sets of a session; same rule as isSetCompleted in sessionLogic. */
+  const getSessionSetProgress = async (sessionId: number): Promise<{ done: number; total: number }> => {
+    const row = await db.getFirstAsync<{ done: number | null; total: number }>(
+      `SELECT
+         SUM(CASE WHEN s.completed_at IS NOT NULL OR s.updated_at <> s.created_at THEN 1 ELSE 0 END) AS done,
+         COUNT(s.id) AS total
+       FROM sets s
+       INNER JOIN session_exercises se ON se.id = s.session_exercise_id
+       WHERE se.session_id = ?;`,
+      sessionId
+    );
+    return { done: row?.done ?? 0, total: row?.total ?? 0 };
+  };
+
+  /** Discard only: refuses a finished session, so a stale screen can never wipe a workout from the history. */
+  const discardActiveSession = async (sessionId: number): Promise<void> => {
+    await runExclusiveTransaction(db, async () => {
+      const current = await db.getFirstAsync<SessionStatusRow>(
+        'SELECT id AS session_id, status FROM workout_sessions WHERE id = ? LIMIT 1;',
+        sessionId
+      );
+      if (current == null) {
+        throw new Error('No encontramos el entreno.');
+      }
+      if (current.status !== 'active') {
+        throw new Error('Solo se puede descartar un entreno en curso.');
+      }
+      await db.runAsync('DELETE FROM workout_sessions WHERE id = ?;', sessionId);
+    });
+  };
+
   return {
     addSetToSessionExercise,
+    deleteWorkoutSession,
+    discardActiveSession,
+    getExerciseHistoryForSession,
+    getSessionSetProgress,
+    removeSessionExercise,
+    updateSessionTimes,
     createExercise,
     deleteExercise,
     deleteRoutine,

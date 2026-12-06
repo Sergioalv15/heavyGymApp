@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 type HealthPermission = { recordType?: string; accessType?: string };
 
@@ -46,8 +46,8 @@ export async function getDailySteps(): Promise<number | null> {
         timeRangeFilter: {
           operator: 'between',
           startTime: startOfToday(now).toISOString(),
-          endTime: now.toISOString(),
-        },
+          endTime: now.toISOString()
+        }
       });
 
       return result?.records?.reduce((sum: number, r: any) => sum + (r.count ?? 0), 0) ?? null;
@@ -122,4 +122,17 @@ export async function requestStepsPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Opens where the user can grant the permission by hand: Health Connect's app permissions on Android,
+ * the app's system settings on iOS. Used when the dialog did not grant it (denied twice, or not shown).
+ */
+export async function openStepsSettings(): Promise<void> {
+  if (Platform.OS === 'android') {
+    const hc = require('react-native-health-connect');
+    hc.openHealthConnectSettings();
+    return;
+  }
+  await Linking.openSettings();
 }

@@ -29,3 +29,5 @@ google-play-service-account.json
 
 expo-env.d.ts
 # @end expo-cli
+# Native module build output
+modules/**/android/build/

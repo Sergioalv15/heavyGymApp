@@ -72,7 +72,7 @@ describe('toUserMessage', () => {
 
   describe('errores de negocio ya en español', () => {
     const businessMessages = [
-      'Ya existe una sesión activa. Finalízala antes de iniciar otra.',
+      'Ya existe una sesión activa. Finalízala o descártala antes de iniciar otra.',
       'No se puede modificar una sesión ya finalizada.',
       'La sesión ya fue finalizada.',
       'No encontramos la sesión que querés finalizar.',
@@ -86,7 +86,13 @@ describe('toUserMessage', () => {
       'La sesión contiene un ejercicio inválido.',
       'El peso debe ser un número válido.',
       'Las repeticiones deben ser un número entero.',
-      'El RIR debe ser un número válido.'
+      'El RIR debe ser un número válido.',
+      'No encontramos el ejercicio dentro de la sesión.',
+      'No encontramos el entreno.',
+      'Solo se puede descartar un entreno en curso.',
+      'La fecha u hora no es válida.',
+      'La hora de fin debe ser posterior a la de inicio.',
+      'Solo se pueden cambiar las horas de un entreno finalizado.'
     ];
 
     it.each(businessMessages)('respeta literalmente "%s"', (message) => {
@@ -96,7 +102,9 @@ describe('toUserMessage', () => {
 
   describe('errores desconocidos', () => {
     it('devuelve el fallback ante mensajes técnicos no mapeados', () => {
-      expect(toUserMessage(new Error('SyntaxError: Unexpected token < in JSON at position 0'), fallback)).toBe(fallback);
+      expect(toUserMessage(new Error('SyntaxError: Unexpected token < in JSON at position 0'), fallback)).toBe(
+        fallback
+      );
       expect(toUserMessage(new Error('TypeError: undefined is not a function'), fallback)).toBe(fallback);
       expect(toUserMessage(new Error('ReferenceError: variable is not defined'), fallback)).toBe(fallback);
     });

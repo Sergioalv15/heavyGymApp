@@ -41,7 +41,7 @@
       },
       "android": {
         "serviceAccountKeyPath": "./secrets/google-play-service-account.json",
-        "track": "production"
+        "track": "alpha"
       }
     }
   }

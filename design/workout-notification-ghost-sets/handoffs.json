@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "chosen": "01-notificacion-activa.html",
+  "handoffs": {
+    "02-filas-fantasma.html": {
+      "status": "implemented",
+      "queued": true,
+      "sentAt": "2026-12-05T11:24:22.612Z",
+      "startedAt": "2026-12-05T11:25:51.781Z",
+      "implementedAt": "2026-12-05T11:29:08.461Z",
+      "note": "Filas fantasma en sesión activa: GhostSetRow (discontinuo, sin campos ni ✓), etiqueta «Última sesión · fecha», «Mejor» en acento, «Primera vez». Sin preview: falta probar en el dispositivo."
+    },
+    "01-notificacion-activa.html": {
+      "status": "implemented",
+      "queued": true,
+      "sentAt": "2026-12-05T11:24:43.823Z",
+      "startedAt": "2026-12-05T11:29:53.820Z",
+      "implementedAt": "2026-12-05T12:13:02.314Z",
+      "note": "Notificación fija con cronómetro nativo, «x de y series», Finalizar (abre la sesión con confirmación) y Abrir. Probado en el móvil por el usuario (APK v14)."
+    }
+  }
+}

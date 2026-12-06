@@ -1,7 +1,16 @@
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { FlatList, Platform, ScrollView, StyleSheet, View, type ListRenderItem, type ViewStyle } from 'react-native';
+import {
+  FlatList,
+  PermissionsAndroid,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ListRenderItem,
+  type ViewStyle
+} from 'react-native';
 
 import { getMuscleGroupLabel, MUSCLE_GROUPS, type MuscleGroupValue } from '@/src/constants/muscleGroups';
 import {
@@ -10,7 +19,7 @@ import {
   type RoutineSummaryRecord,
   type WorkoutSessionRecord
 } from '@/src/db/gymRepository';
-import { useElapsedSeconds } from '@/src/features/session';
+import { notifyActiveSessionChanged, useElapsedSeconds } from '@/src/features/session';
 import { useTheme } from '@/src/theme';
 import {
   Button,
@@ -26,14 +35,30 @@ import {
   Surface,
   Text,
   TextField,
+  triggerHaptic,
+  useToast,
   type SegmentOption
 } from '@/src/ui';
+import { confirmAsync } from '@/src/utils/confirm';
 import { formatElapsed, formatTime } from '@/src/utils/date';
 import { toUserMessage } from '@/src/utils/userError';
 
 type Segment = 'rutinas' | 'ejercicios';
 type LoadStatus = 'loading' | 'success' | 'error';
 type GroupFilter = MuscleGroupValue | 'all';
+
+/**
+ * Android 13+: the ongoing workout notification needs POST_NOTIFICATIONS. Asked when a workout starts; a denial
+ * only hides the notification. Android stops showing the dialog after two denials, so this is cheap to repeat.
+ */
+const requestNotificationPermission = async (): Promise<void> => {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+  try {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  } catch {
+    // Starting the workout never depends on the notification.
+  }
+};
 
 const SEGMENTS: readonly SegmentOption<Segment>[] = [
   { value: 'rutinas', label: 'Rutinas' },
@@ -152,9 +177,21 @@ const RoutineRow = memo(function RoutineRow({
   );
 });
 
-type ResumeSurfaceProps = { session: WorkoutSessionRecord; visible: boolean; onResume: () => void };
+type ResumeSurfaceProps = {
+  session: WorkoutSessionRecord;
+  visible: boolean;
+  discarding: boolean;
+  onResume: () => void;
+  onDiscard: () => void;
+};
 
-const ResumeSurface = ({ session, visible, onResume }: ResumeSurfaceProps): React.JSX.Element => {
+const ResumeSurface = ({
+  session,
+  visible,
+  discarding,
+  onResume,
+  onDiscard
+}: ResumeSurfaceProps): React.JSX.Element => {
   const { theme } = useTheme();
   const elapsed = formatElapsed(useElapsedSeconds(session.startedAt, visible));
 
@@ -175,8 +212,19 @@ const ResumeSurface = ({ session, visible, onResume }: ResumeSurfaceProps): Reac
         Iniciada a las {formatTime(session.startedAt)}
       </Text>
       <Button label="Reanudar sesión" icon="play" size="lg" fullWidth onPress={onResume} />
+      <Button
+        label="Descartar"
+        variant="tertiary"
+        haptic={null}
+        fullWidth
+        loading={discarding}
+        disabled={discarding}
+        accessibilityHint="Borra esta sesión sin guardarla en el historial"
+        testID="discard-active-session"
+        onPress={onDiscard}
+      />
       <Text variant="footnote" tone="tertiary">
-        Finalizá esta sesión para poder iniciar otra.
+        Finaliza o descarta esta sesión para poder iniciar otra.
       </Text>
     </Surface>
   );
@@ -186,6 +234,7 @@ export default function TrainTabScreen(): React.JSX.Element {
   const db = useSQLiteContext();
   const repository = useMemo(() => createGymRepository(db), [db]);
   const router = useRouter();
+  const toast = useToast();
   const { theme } = useTheme();
   const isFocused = useIsFocused();
   const params = useLocalSearchParams<{ segment?: string | string[] }>();
@@ -197,6 +246,7 @@ export default function TrainTabScreen(): React.JSX.Element {
   const [activeSession, setActiveSession] = useState<WorkoutSessionRecord | null>(null);
   const [startingRoutineId, setStartingRoutineId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState(false);
 
   const [exercisesStatus, setExercisesStatus] = useState<LoadStatus>('loading');
   const [exercises, setExercises] = useState<ExerciseRecord[]>([]);
@@ -243,6 +293,8 @@ export default function TrainTabScreen(): React.JSX.Element {
         setStartingRoutineId(routineId);
         setActionError(null);
         const sessionId = await repository.startWorkoutSession({ routineId });
+        await requestNotificationPermission();
+        notifyActiveSessionChanged();
         router.push(`/train/session/${sessionId}`);
       } catch (error) {
         setActionError(toUserMessage(error, 'No pudimos iniciar la sesión. Reintentá en unos segundos.'));
@@ -253,6 +305,38 @@ export default function TrainTabScreen(): React.JSX.Element {
     },
     [loadData, repository, router]
   );
+
+  /** Deletes the active session (never reaches the history) so a new routine can be started right away. */
+  const handleDiscardSession = useCallback(async (): Promise<void> => {
+    if (activeSession == null) {
+      return;
+    }
+
+    const confirmed = await confirmAsync({
+      title: 'Descartar entrenamiento',
+      message: 'Se borrará esta sesión y las series registradas. No aparecerá en el historial.',
+      confirmLabel: 'Descartar',
+      cancelLabel: 'Seguir entrenando',
+      destructive: true
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    setDiscarding(true);
+    try {
+      setActionError(null);
+      await repository.discardActiveSession(activeSession.id);
+      triggerHaptic('warning');
+      toast.show({ message: 'Entrenamiento descartado.' });
+      notifyActiveSessionChanged();
+      await loadData();
+    } catch (error) {
+      setActionError(toUserMessage(error, 'No pudimos descartar el entrenamiento.'));
+    } finally {
+      setDiscarding(false);
+    }
+  }, [activeSession, loadData, repository, toast]);
 
   const openRoutine = useCallback((routineId: number) => router.push(`/routines/${routineId}`), [router]);
   const startRoutine = useCallback((routineId: number) => void handleStartRoutine(routineId), [handleStartRoutine]);
@@ -318,7 +402,9 @@ export default function TrainTabScreen(): React.JSX.Element {
         <ResumeSurface
           session={activeSession}
           visible={isFocused}
+          discarding={discarding}
           onResume={() => router.push(`/train/session/${activeSession.id}`)}
+          onDiscard={() => void handleDiscardSession()}
         />
       ) : null}
       <SegmentedControl

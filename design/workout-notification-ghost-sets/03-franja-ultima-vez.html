@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B · Franja Última vez</title>
+<style>
+  :root {
+    --background:#0B0B0C; --surface:#161618; --surfaceRaised:#1F1F22; --fill:#26262A;
+    --separator:rgba(255,255,255,0.08); --text:#F5F5F7; --textSecondary:#A1A1A6; --textTertiary:#6E6E73;
+    --accent:#FF6A1F; --onAccent:#0B0B0C; --accentSubtle:rgba(255,106,31,0.14);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#050506; color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
+  .stage { display:flex; gap:32px; padding:32px; align-items:flex-start; }
+  .phone { width:390px; height:844px; border-radius:36px; background:var(--background); border:1px solid #2a2a2e; overflow:hidden; flex:none; display:flex; flex-direction:column; }
+  .status { height:32px; display:flex; justify-content:space-between; align-items:center; padding:0 20px; font-size:13px; flex:none; }
+  .nav { height:44px; display:flex; align-items:center; gap:8px; padding:0 8px; font-size:17px; font-weight:600; flex:none; }
+  .nav .back { color:var(--accent); font-size:17px; font-weight:400; padding:0 8px; }
+  .scroll { flex:1; overflow:hidden; }
+  .head { padding:8px 16px 16px; }
+  .head h1 { font-size:24px; line-height:30px; margin:0 0 4px; }
+  .meta { display:flex; align-items:center; gap:8px; }
+  .timer { font-size:20px; line-height:26px; font-weight:600; color:var(--accent); }
+  .dot { width:8px; height:8px; border-radius:4px; background:var(--accent); }
+  .sub { font-size:15px; color:var(--textSecondary); }
+  .ex { padding:0 16px 20px; }
+  .exhead { min-height:44px; display:flex; align-items:center; gap:8px; }
+  .exhead h2 { font-size:17px; line-height:22px; margin:0; flex:1; font-weight:600; }
+  .count { font-size:13px; color:var(--textSecondary); }
+  .src { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:16px; font-weight:500; color:var(--textSecondary); margin:0 0 6px; }
+  .src i { font-style:normal; width:16px; height:16px; border-radius:50%; border:1.5px dashed var(--textTertiary); display:inline-block; }
+  .tr { display:grid; grid-template-columns:36px 1fr 1fr 1fr 44px; gap:8px; align-items:center; height:50px; padding:0 4px; }
+  .th { height:24px; font-size:12px; line-height:16px; color:var(--textTertiary); font-weight:500; }
+  .th span { text-align:center; }
+  .idx { text-align:center; font-size:17px; font-weight:600; color:var(--textSecondary); }
+  .cell { background:var(--fill); border-radius:8px; height:40px; display:flex; align-items:center; justify-content:center; font-size:17px; }
+  .ph { color:var(--textTertiary); }
+  .ck { width:44px; height:40px; border-radius:8px; background:var(--fill); display:grid; place-items:center; color:var(--textTertiary); font-size:18px; }
+  .done .idx { color:var(--accent); }
+  .done .ck { background:var(--accent); color:var(--onAccent); }
+  .addbtn { margin-top:8px; height:44px; border-radius:8px; background:var(--fill); display:flex; align-items:center; justify-content:center; gap:6px; font-size:15px; font-weight:600; }
+  .bar { flex:none; display:flex; gap:16px; align-items:center; padding:8px 16px 28px; border-top:1px solid var(--separator); }
+  .bar .stat { font-size:12px; color:var(--textSecondary); }
+  .bar .stat b { display:block; font-size:17px; color:var(--text); }
+  .bar .cta { flex:1; height:50px; border-radius:8px; background:var(--accent); color:var(--onAccent); display:grid; place-items:center; font-size:17px; font-weight:600; }
+  .bar .tert { color:var(--accent); font-size:15px; font-weight:600; }
+  .notes { width:380px; font-size:15px; line-height:21px; color:var(--textSecondary); }
+  .notes h2 { color:var(--text); font-size:20px; line-height:26px; margin:0 0 8px; }
+  .notes h3 { color:var(--text); font-size:15px; margin:20px 0 6px; }
+  .notes ul { margin:0; padding-left:18px; }
+  .notes li { margin-bottom:6px; }
+  .tag { display:inline-block; font-size:12px; font-weight:500; padding:2px 8px; border-radius:999px; background:var(--accentSubtle); color:var(--accent); }
+
+
+  .last { background:var(--surface); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  .last .lt { font-size:12px; line-height:16px; font-weight:500; color:var(--textSecondary); margin-bottom:6px; display:flex; justify-content:space-between; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { font-size:13px; line-height:18px; padding:4px 10px; border-radius:999px; border:1.5px dashed rgba(255,255,255,0.14); color:var(--textSecondary); }
+  .chip.best { border-color:rgba(255,106,31,0.45); color:#C9906F; }
+  .chip.hit { border-style:solid; border-color:transparent; background:var(--accentSubtle); color:var(--accent); }
+  .first { font-size:13px; color:var(--textTertiary); }
+
+</style>
+</head>
+<body>
+<main class="stage">
+<div class="phone" role="img" aria-label="Sesión activa con franja Última vez encima de cada tabla">
+  <div class="status"><span>18:47</span><span>5G · 82%</span></div>
+  <div class="nav"><span class="back">‹ Entrenar</span></div>
+  <div class="scroll">
+    <div class="head">
+      <h1>Pierna</h1>
+      <div class="meta"><span class="timer">47:12</span><span class="dot"></span><span class="sub">Activa</span></div>
+    </div>
+
+    <section class="ex"><div class="exhead"><h2>Sentadilla</h2><span class="count">1/1</span></div>
+      <div class="last" aria-label="Última sesión del 28 de noviembre"><div class="lt"><span>Última vez · 28 nov</span><span>3 series</span></div>
+        <div class="chips"><span class="chip hit">1 · 100×5 @2</span><span class="chip">2 · 105×4 @1</span><span class="chip">3 · 105×3 @1</span></div></div>
+      <div class="tr th"><span>Serie</span><span>kg</span><span>Reps</span><span>RIR</span><span>✓</span></div><div class="tr done"><span class="idx">1</span><span class="cell">102,5</span><span class="cell">5</span><span class="cell">2</span><span class="ck">✓</span></div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+    <section class="ex"><div class="exhead"><h2>Prensa</h2><span class="count">0/1</span></div>
+      <div class="last"><div class="lt"><span>Última vez · 28 nov</span><span>2 series</span></div>
+        <div class="chips"><span class="chip">1 · 180×10 @2</span><span class="chip best">2 · 200×8 @2 · mejor</span></div></div>
+      <div class="tr th"><span>Serie</span><span>kg</span><span>Reps</span><span>RIR</span><span>✓</span></div><div class="tr"><span class="idx">1</span><span class="cell ph">kg</span><span class="cell ph">reps</span><span class="cell ph">RIR</span><span class="ck">✓</span></div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+    <section class="ex"><div class="exhead"><h2>Curl femoral</h2><span class="count">0/0</span></div>
+      <div class="last"><span class="first">Primera vez con este ejercicio.</span></div><div class="addbtn">＋ Añadir serie</div>
+    </section>
+  </div>
+  <div class="bar">
+    <div class="stat">Series<b>2/3</b></div>
+    <div class="cta">Finalizar entrenamiento</div>
+    <div class="tert">Descartar</div>
+  </div>
+</div>
+<aside class="notes" aria-label="Notas de la dirección">
+<h2>B · Franja «Última vez»</h2>
+<p>Encima de cada tabla, una franja compacta con las series de la última sesión como píldoras discontinuas. La tabla solo contiene tus series reales.</p>
+<h3>Ventajas</h3><ul><li>Imposible confundir una referencia con una serie real.</li><li>La tabla no cambia: menos riesgo y menos trabajo.</li><li>La píldora de una serie ya hecha se marca en acento.</li></ul>
+<h3>Inconvenientes</h3><ul><li>Tienes que relacionar la píldora 2 con la fila 2 de memoria.</li><li>No parecen «series ya agregadas», como pediste.</li></ul>
+</aside>
+</main>
+</body>
+</html>

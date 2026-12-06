@@ -11,6 +11,11 @@ export const initCrashReporting = (): void => {
 
   Sentry.init({
     dsn: sentryDsn,
+    // Privacy policy and Play data safety promise no personal data: no IP, user or request bodies.
+    sendDefaultPii: false,
+    // Touch and UI breadcrumbs can carry on-screen text (exercise or routine names); keep them out.
+    beforeBreadcrumb: (breadcrumb) =>
+      breadcrumb.category === 'touch' || breadcrumb.category?.startsWith('ui.') === true ? null : breadcrumb,
     tracesSampleRate: __DEV__ ? 1.0 : 0.1,
     environment: __DEV__ ? 'development' : 'production'
   });
